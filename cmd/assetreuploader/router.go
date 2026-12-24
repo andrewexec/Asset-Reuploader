@@ -49,6 +49,7 @@ type uploadRun struct {
 	failed         bool
 	cancelled      bool
 	cancel         context.CancelFunc
+	detached       bool
 	started, ended time.Time
 	status         progressStatus
 }
@@ -257,8 +258,9 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+		parent, _ := r.Context().Value(parentRunKey{}).(string)
 		if c != nil {
-			journal, err := newRunJournal(runsDirectory, hex.EncodeToString(token), accountID(c), req, "")
+			journal, err := newRunJournal(runsDirectory, hex.EncodeToString(token), accountID(c), req, parent)
 			if err != nil {
 				cancel()
 				color.Error.Println("Cannot create run history:", err)
@@ -268,7 +270,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			current.journal = journal
 		}
 		run = uploadRun{
-			cancel: cancel, token: hex.EncodeToString(token), cursorMode: req.ResultCursor, busy: true, started: time.Now(),
+			detached: parent != "", cancel: cancel, token: hex.EncodeToString(token), cursorMode: req.ResultCursor, busy: true, started: time.Now(),
 			status: progressStatus{JobID: hex.EncodeToString(token), State: "uploading", AssetType: req.AssetType, Total: len(req.IDs)},
 		}
 		run.event("Request accepted.")
@@ -299,6 +301,9 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			}
 			history = nil
 			run.busy, run.ended = false, time.Now()
+			if run.detached {
+				run.finished = true
+			}
 			if runCtx.Err() != nil {
 				run.cancelled = true
 				run.status.State = "cancelled"
@@ -315,7 +320,11 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 				return
 			}
 			run.status.Processed = run.status.Total
-			run.status.State = "delivering"
+			if run.detached {
+				run.status.State = "finished"
+			} else {
+				run.status.State = "delivering"
+			}
 			run.event(fmt.Sprintf("Upload finished: %d of %d IDs produced replacements.", run.status.Uploaded, run.status.Total))
 		}()
 
@@ -342,6 +351,11 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		run.event("Cancellation requested. In-flight uploads will finish.")
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("POST /history/{id}/{mode}", resumeRoute(c, startReuploadRequest, func(id string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return run.busy && run.token == id
+	}))
 	mux.HandleFunc("POST /reupload", startReuploadRequest)
 	uploads := &chunkUploads{startReupload: startReuploadRequest}
 	mux.HandleFunc("POST /reupload/chunks/start", uploads.start)

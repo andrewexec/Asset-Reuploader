@@ -1,6 +1,10 @@
 package context
 
-import "sync"
+import (
+	"errors"
+	"github.com/kartFr/Asset-Reuploader/internal/roblox/ide"
+	"sync"
+)
 
 type animationUpload struct {
 	done chan struct{}
@@ -22,7 +26,7 @@ func (a *AnimationUploads) Upload(hash [32]byte, upload func() (int64, error)) (
 		return previous.id, previous.err
 	}
 	entry.id, entry.err = upload()
-	if entry.err != nil {
+	if entry.err != nil && !errors.Is(entry.err, ide.ErrCreationUncertain) {
 		a.entries.Delete(hash)
 	}
 	close(entry.done)

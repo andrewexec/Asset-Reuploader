@@ -63,7 +63,7 @@ let history = [];
 let historyVersion = "";
 function renderHistory() {
   const query = byId("history-filter").value.toLowerCase();
-  const matches = history.filter(run => [run.id, run.assetType, run.placeId, run.accountId, run.state].join(" ").toLowerCase().includes(query));
+  const matches = history;
   byId("history").replaceChildren(...matches.slice(0, 200).map(run => {
     const li = document.createElement("li");
     li.textContent = new Date(run.started).toLocaleString() + " · " + run.assetType + " · place " + run.placeId + " · " + run.state + " ";
@@ -78,16 +78,32 @@ function renderHistory() {
     const download = document.createElement("a");
     download.href = "/history/" + run.id + "/mappings"; download.textContent = " Download mappings";
     li.append(details, download);
+    for (const [mode, count] of [["resume", run.resumeCount], ["retry", run.retryCount]]) {
+      if (!count) continue;
+      const button = document.createElement("button");
+      button.textContent = (mode === "resume" ? "Resume " : "Retry failed ") + count;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const response = await fetch("/history/" + run.id + "/" + mode, {method:"POST", headers:{"X-Asset-Reuploader":"1"}});
+          if (!response.ok) throw new Error(await response.text());
+          byId("history-message").textContent = "Started a new run. Download its mappings when finished.";
+          await refreshHistory();
+        } catch (error) { byId("history-message").textContent = error.message; button.disabled = false; }
+      };
+      li.append(button);
+    }
     return li;
   }));
 }
 async function refreshHistory() {
   try {
-    const response = await fetch("/history", {cache:"no-store"});
+    const response = await fetch("/history?q=" + encodeURIComponent(byId("history-filter").value), {cache:"no-store"});
     if (response.ok) { history = await response.json(); renderHistory(); }
   } catch { /* Dashboard may be disconnected. */ }
 }
-byId("history-filter").addEventListener("input", renderHistory);
+let searchTimer;
+byId("history-filter").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(refreshHistory, 200); });
 setInterval(() => { void refreshHistory(); }, 15000);
 void refreshHistory();
 

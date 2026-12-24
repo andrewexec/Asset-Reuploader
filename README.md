@@ -61,7 +61,9 @@ Start the companion and choose an account before opening an upload in Studio:
 2. Choose **N** to add a named profile. Enter that Roblox account's cookie and its Open Cloud API key with Assets write access.
 3. On later launches, choose the profile by number. Restart the companion to switch accounts.
 
-Named profiles are saved in the local `accounts/` folder. Those files contain credentials, so keep them private. The companion uses the selected account for the whole session. If a cookie expires, refresh it using that same account.
+Profiles are encrypted with AES-GCM using a key stored in the operating system credential store. The companion requires access to that store to save or load a profile. Linux requires a working Secret Service. Keep the profile files and credential store together because encryption keys are associated with the profile path.
+
+Existing named profiles are migrated when loaded. The default profile imports the legacy cookie and API key into encrypted storage. Legacy files remain on disk. After verifying the encrypted profile works, remove the old plaintext credentials yourself. Restart the companion to switch accounts.
 
 ### Upload dashboard
 
@@ -76,6 +78,14 @@ Use the plugin and companion from the same build to get retryable result deliver
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:14dff61c0481c1d8e205f56fc97f5bc86c536e0ae04770ee9d70788b7ddff798 -->
+
+### Cancel, resume, and run history
+
+Use **Cancel upload** on the dashboard to stop starting new uploads. Requests already in progress may finish. Studio applies completed replacements when connected. The local `runs/` folder keeps a journal of IDs, outcomes, and replacement mappings across restarts.
+
+Search history by run, asset ID, status, or reason. **Resume** starts IDs that had not begun when a run stopped. **Retry failed** starts only failures known to precede creation. Each action creates a linked run and reserves those IDs against another attempt on the parent. Select the same account that started the original run.
+
+An **unknown** result means creation may have started. Check Creator Hub before taking action to avoid duplicate assets. Download mappings from the original run to include successful linked runs, then use **Replace ids** in the Studio Replace tab to apply them. Review references before applying a mapping.
 
 ### Animation speed
 
