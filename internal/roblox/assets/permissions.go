@@ -79,7 +79,7 @@ func NewUpdatePermissionsHandler(c *roblox.Client, assetID int64, body Permissio
 			c.SetToken(resp.Header.Get("x-csrf-token"))
 			return nil, UpdatePermissionErrors.ErrTokenInvalid
 		default:
-			if response.Errors != nil {
+			if len(response.Errors) > 0 {
 				if message := response.Errors[0].Message; message != "" {
 					return nil, errors.New(response.Errors[0].Message)
 				}
