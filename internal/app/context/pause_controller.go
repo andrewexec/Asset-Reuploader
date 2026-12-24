@@ -3,9 +3,9 @@ package context
 import "sync"
 
 type pauseController struct {
-	IsPaused bool
-	mutex    sync.RWMutex
-	signal   chan struct{}
+	paused bool
+	mutex  sync.RWMutex
+	signal chan struct{}
 }
 
 func newPauseController() *pauseController {
@@ -28,12 +28,12 @@ func (c *pauseController) Pause() (success bool) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
-	if c.IsPaused {
+	if c.paused {
 		return false
 	}
 
 	c.signal = make(chan struct{})
-	c.IsPaused = true
+	c.paused = true
 	return true
 }
 
@@ -41,11 +41,17 @@ func (c *pauseController) Unpause() (success bool) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 
-	if !c.IsPaused {
+	if !c.paused {
 		return false
 	}
 
 	close(c.signal)
-	c.IsPaused = false
+	c.paused = false
 	return true
+}
+
+func (c *pauseController) IsPaused() bool {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	return c.paused
 }

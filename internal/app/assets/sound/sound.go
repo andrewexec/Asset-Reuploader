@@ -195,7 +195,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 
 		if _, err = grantPermissions(newID); err != nil {
 			message := fmt.Sprintf(">> %s(%d) failed to grant permission: ", assetInfo.Name, newID) + err.Error()
-			if pauseController.IsPaused {
+			if pauseController.IsPaused() {
 				color.Error.Fprintln(logger.History, message)
 			} else {
 				logger.Error(message)
@@ -207,7 +207,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			})
 
 			message := fmt.Sprintf(">> %s(%d) granted permission", assetInfo.Name, newID)
-			if pauseController.IsPaused {
+			if pauseController.IsPaused() {
 				color.Info.Fprintln(logger.History, message)
 			} else {
 				logger.Info(message)
