@@ -9,6 +9,8 @@ import (
 	"github.com/kartFr/Asset-Reuploader/internal/color"
 )
 
+const maxLogHistoryBytes = 256 * 1024
+
 type logHistory struct {
 	mu     sync.Mutex
 	buffer bytes.Buffer
@@ -17,7 +19,17 @@ type logHistory struct {
 func (h *logHistory) Write(p []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.buffer.Write(p)
+	size := len(p)
+	if len(p) >= maxLogHistoryBytes {
+		h.buffer.Reset()
+		_, _ = h.buffer.Write(p[len(p)-maxLogHistoryBytes:])
+		return size, nil
+	}
+	if excess := h.buffer.Len() + len(p) - maxLogHistoryBytes; excess > 0 {
+		h.buffer.Next(excess)
+	}
+	_, err := h.buffer.Write(p)
+	return size, err
 }
 
 func (h *logHistory) String() string {

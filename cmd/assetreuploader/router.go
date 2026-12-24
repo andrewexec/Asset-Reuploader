@@ -103,7 +103,6 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 	var mu sync.Mutex
 	run := uploadRun{finished: true, status: progressStatus{State: "idle"}}
 	var exportName string
-	var history []response.ResponseItem
 	var current *outcomes
 
 	resp := response.New(func(item response.ResponseItem) {
@@ -112,9 +111,6 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 		run.status.Uploaded++
 		if current != nil {
 			current.success(item)
-		}
-		if exportName != "" {
-			history = append(history, item)
 		}
 	})
 	mux := http.NewServeMux()
@@ -291,13 +287,17 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 		}
 		run.event("Request accepted.")
 		resp.Clear()
-		history, exportName = nil, ""
+		exportName = ""
 		if req.ExportJSON {
 			exportName = getOutputFileName(req.AssetType)
 		}
 
 		go func() {
 			err := start()
+			var exportErr error
+			if exportName != "" {
+				exportErr = files.WriteStream(exportName, current.writeMappings)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -307,15 +307,10 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 			if current.storageErr != nil && err == nil {
 				err = current.storageErr
 			}
-			if exportName != "" && len(history) > 0 {
-				if data, marshalErr := json.Marshal(history); marshalErr == nil {
-					if writeErr := files.Write(exportName, string(data)); writeErr != nil {
-						color.Error.Println(writeErr)
-						run.event("Could not write the JSON export.")
-					}
-				}
+			if exportErr != nil {
+				color.Error.Println(exportErr)
+				run.event("Could not write the JSON export.")
 			}
-			history = nil
 			run.busy, run.ended = false, time.Now()
 			if run.detached {
 				run.finished = true

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"sync"
 
@@ -130,4 +132,31 @@ func (o *outcomes) stop() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.stopped = true
+}
+
+// writeMappings streams successful replacements without building a second JSON buffer.
+func (o *outcomes) writeMappings(w io.Writer) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if _, err := io.WriteString(w, "["); err != nil {
+		return err
+	}
+	encoder := json.NewEncoder(w)
+	first := true
+	for _, item := range o.items {
+		if item.State != "success" {
+			continue
+		}
+		if !first {
+			if _, err := io.WriteString(w, ","); err != nil {
+				return err
+			}
+		}
+		first = false
+		if err := encoder.Encode(response.ResponseItem{OldID: item.OldID, NewID: item.NewID}); err != nil {
+			return err
+		}
+	}
+	_, err := io.WriteString(w, "]")
+	return err
 }
