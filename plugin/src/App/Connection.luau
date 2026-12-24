@@ -18,23 +18,31 @@ local function poll(self: Connection)
         ok = decoded and type(result) == "table" and type(result.items) == "table"
             and type(result.cursor) == "number" and result.cursor == self._cursor + #result.items
         if ok then
-            if self.onDataRecieved then
-                if #result.items > 0 then
-                    -- Acknowledge only after the callback consumed this page.
-                    self.onDataRecieved(HttpService:JSONEncode(result.items))
+            -- Acknowledge only after the callback consumed this page.
+            local consumed, err = pcall(function()
+                if self.onDataRecieved then
+                    if #result.items > 0 then
+                        self.onDataRecieved(HttpService:JSONEncode(result.items))
+                    end
+                    if result.state == "done" or result.state == "failed" then self.onDataRecieved(result.state) end
                 end
-                if result.state == "done" or result.state == "failed" then self.onDataRecieved(result.state) end
-            end
-            self._cursor = result.cursor
+            end)
+            ok = consumed
+            if consumed then self._cursor = result.cursor else warn("Result callback failed:", err) end
         end
     elseif ok and self.onDataRecieved then
-        self.onDataRecieved(data :: string)
+        local consumed, err = pcall(self.onDataRecieved, data :: string)
+        ok = consumed
+        if not consumed then warn("Result callback failed:", err) end
     end
     if self._destroyed then return end
     self._failures = if ok then 0 else self._failures + 1
     if self._failures >= 5 then
-        if self.onDisconnect then self.onDisconnect() end
         self:Destroy()
+        if self.onDisconnect then
+            local cleaned, err = pcall(self.onDisconnect)
+            if not cleaned then warn("Disconnect callback failed:", err) end
+        end
     else
         self._thread = task.delay(if ok then 1 else math.min(2 ^ self._failures, 8), poll, self)
     end

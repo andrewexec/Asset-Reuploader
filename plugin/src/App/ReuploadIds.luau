@@ -172,9 +172,9 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
 
     connection.onDataRecieved = onDataRecieved
     connection.onDisconnect = function()
+        busy = false
         applyResults()
         ui:Notify("Notification", "Disconnected from localhost. (Try reconnecting)")
-        busy = false
     end
 
     local idArray = AssetIdFilter.getIdArray(filteredIds)
