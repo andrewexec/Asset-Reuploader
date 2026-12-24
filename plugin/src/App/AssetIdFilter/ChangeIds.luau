@@ -109,18 +109,19 @@ local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number)
     } :: any)
 
     local movedChildren: { Instance } = {}
-    local changedJoints: { { joint: JointInstance, property: string } } = {}
+    local changedReferences: { { instance: Instance, property: string } } = {}
     local success, result = pcall(function()
         transferProperties(meshPart, newMeshPart)
         transferAttributes(meshPart, newMeshPart)
         transferTags(meshPart, newMeshPart)
         newMeshPart.Parent = meshPart.Parent
         for _, instance in game:GetDescendants() do
-            if not instance:IsA("JointInstance") then continue end
-            for _, property in {"Part0", "Part1"} do
+            local properties = if instance:IsA("JointInstance") or instance:IsA("WeldConstraint") or instance:IsA("NoCollisionConstraint")
+                then {"Part0", "Part1"} elseif instance:IsA("ObjectValue") then {"Value"} else {}
+            for _, property in properties do
                 if (instance :: any)[property] == meshPart then
                     (instance :: any)[property] = newMeshPart
-                    table.insert(changedJoints, { joint = instance, property = property })
+                    table.insert(changedReferences, { instance = instance, property = property })
                 end
             end
         end
@@ -136,8 +137,8 @@ local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number)
         for _, child in movedChildren do
             if not pcall(function() child.Parent = meshPart end) then restored = false end
         end
-        for _, entry in changedJoints do
-            if not pcall(function() (entry.joint :: any)[entry.property] = meshPart end) then restored = false end
+        for _, entry in changedReferences do
+            if not pcall(function() (entry.instance :: any)[entry.property] = meshPart end) then restored = false end
         end
         if restored then newMeshPart:Destroy() else warn("Could not fully restore mesh; keeping replacement for recovery") end
         error(result)
