@@ -12,6 +12,7 @@ type RunHooks struct {
 	Context context.Context
 	Begin   func(int64) bool
 	Fail    func(int64, string)
+	Stage   func(string)
 }
 
 type RawRequest struct {

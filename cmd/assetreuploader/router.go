@@ -36,6 +36,9 @@ type progressStatus struct {
 	Processed int      `json:"processed"`
 	Uploaded  int      `json:"uploaded"`
 	ElapsedMs int64    `json:"elapsedMs"`
+	Stage     string   `json:"stage,omitempty"`
+	Throttles int      `json:"throttles"`
+	EtaMs     int64    `json:"etaMs,omitempty"`
 	Events    []string `json:"events"`
 }
 
@@ -139,6 +142,9 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 				end = time.Now()
 			}
 			status.ElapsedMs = end.Sub(run.started).Milliseconds()
+			if run.busy && status.Processed > 0 && status.Processed < status.Total {
+				status.EtaMs = status.ElapsedMs * int64(status.Total-status.Processed) / int64(status.Processed)
+			}
 		}
 		writeJSON(w, status)
 	})
@@ -240,7 +246,16 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 
 		runCtx, cancel := context.WithCancel(context.Background())
 		current = newOutcomes(req.IDs)
-		req.Hooks = &request.RunHooks{Context: runCtx, Begin: current.begin, Fail: current.fail}
+		req.Hooks = &request.RunHooks{Context: runCtx, Begin: current.begin, Fail: current.fail, Stage: func(stage string) {
+			mu.Lock()
+			defer mu.Unlock()
+			if stage == "throttled" {
+				run.status.Throttles++
+				run.status.Stage = "Waiting for Roblox rate limits"
+			} else {
+				run.status.Stage = stage
+			}
+		}}
 		start, err := handler(req.AssetType, c, &req, resp, func(count int) {
 			mu.Lock()
 			defer mu.Unlock()

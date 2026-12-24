@@ -96,6 +96,7 @@ func GetAnimationInfoInChunks(ctx *context.Context, r *request.Request, speed co
 					if delay <= 0 {
 						delay = time.Second << min(attempt-1, 3)
 					}
+					ctx.Stage("throttled")
 					pacing.RateLimited(delay)
 				} else if errors.Is(err, develop.GetAssetsInfoErrors.ErrUnauthorized) {
 					clientutils.GetNewCookie(ctx, r, "cookie expired")

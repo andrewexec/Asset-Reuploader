@@ -63,6 +63,7 @@ func Reupload(ctx *appcontext.Context, r *request.Request) {
 
 		oldName := assetInfo.Name
 
+		ctx.Stage("Downloading assets")
 		assetData, err := clientutils.GetRequest(client, location)
 		if err != nil {
 			newUploadError("Failed to get asset data", assetInfo, err)
@@ -75,6 +76,7 @@ func Reupload(ctx *appcontext.Context, r *request.Request) {
 			return
 		}
 
+		ctx.Stage("Uploading assets")
 		res := <-uploadQueue.QueueTaskContext(ctx.RunContext, func() (int64, error) {
 			if !ctx.BeginAsset(assetInfo.ID) {
 				return 0, &retry.ExitRetry{Err: context.Canceled}

@@ -34,7 +34,7 @@ func NewReuploadHandlerWithType(assetType string, c *roblox.Client, r *request.R
 		ctx := context.New(c, resp)
 		ctx.OnProcessed = onProcessed
 		if r.Hooks != nil {
-			ctx.Begin, ctx.Failure = r.Hooks.Begin, r.Hooks.Fail
+			ctx.Begin, ctx.Failure, ctx.OnStage = r.Hooks.Begin, r.Hooks.Fail, r.Hooks.Stage
 			if r.Hooks.Context != nil {
 				ctx.RunContext = r.Hooks.Context
 			}
@@ -42,6 +42,7 @@ func NewReuploadHandlerWithType(assetType string, c *roblox.Client, r *request.R
 
 		console.ClearScreen()
 
+		ctx.Stage("Checking destination")
 		fmt.Println("Getting current place details...")
 		req, err := request.FromRawRequest(c, r)
 		console.ClearScreen()
@@ -61,6 +62,7 @@ func NewReuploadHandlerWithType(assetType string, c *roblox.Client, r *request.R
 			}
 		}
 
+		ctx.Stage("Reading asset metadata")
 		reupload(ctx, req)
 		return nil
 	}, nil

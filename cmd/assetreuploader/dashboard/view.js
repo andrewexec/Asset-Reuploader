@@ -40,11 +40,14 @@ async function refresh() {
     byId("state").textContent = states[run.state] || "Unknown";
     byId("asset").textContent = run.assetType ? run.assetType + " upload" : "Current upload";
     byId("progress").value = percent / 100;
-    byId("stage").textContent = run.state === "uploading" ? "Processing asset IDs" : run.state === "idle" ? "Waiting for a request" : states[run.state] || "";
+    byId("stage").textContent = run.state === "uploading" ? (run.stage || "Processing asset IDs") : run.state === "idle" ? "Waiting for a request" : states[run.state] || "";
     byId("percent").textContent = percent + "%";
     byId("processed").textContent = format.format(processed) + " / " + format.format(run.total);
     byId("uploaded").textContent = format.format(run.uploaded);
     byId("elapsed").textContent = seconds >= 60 ? Math.floor(seconds / 60) + "m " + seconds % 60 + "s" : seconds + "s";
+    const eta = Math.ceil((run.etaMs || 0) / 1000);
+    byId("eta").textContent = eta ? Math.floor(eta / 60) + "m " + eta % 60 + "s" : "—";
+    byId("throttles").textContent = format.format(run.throttles || 0);
     if (run.jobId) {
       const response = await fetch("/outcomes?job=" + encodeURIComponent(run.jobId), {cache:"no-store"});
       if (response.ok) { results = await response.json(); lastJob = run.jobId; renderResults(); }

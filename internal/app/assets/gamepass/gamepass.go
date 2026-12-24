@@ -183,6 +183,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 		}
 		seen[id] = true
 		ctx.PauseController.WaitIfPaused()
+		ctx.Stage("Creating game passes")
 		newID, err := reuploadOne(ctx.Client, ctx.Client.Cookie(), apiBase, thumbsBase, r.UniverseID, id, func() bool { return ctx.BeginAsset(id) })
 		ctx.AddProcessed(1)
 		if err != nil {

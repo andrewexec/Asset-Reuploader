@@ -18,6 +18,7 @@ type Context struct {
 	Response           *response.Response
 	Animations         AnimationUploads
 	OnProcessed        func(int)
+	OnStage            func(string)
 	Begin              func(int64) bool
 	Failure            func(int64, string)
 	processed          atomic.Int32
@@ -59,5 +60,11 @@ func (c *Context) BeginAsset(id int64) bool {
 func (c *Context) FailAsset(id int64, reason string) {
 	if c.Failure != nil {
 		c.Failure(id, reason)
+	}
+}
+
+func (c *Context) Stage(stage string) {
+	if c.OnStage != nil {
+		c.OnStage(stage)
 	}
 }

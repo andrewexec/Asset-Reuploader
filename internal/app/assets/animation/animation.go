@@ -124,6 +124,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 
 		oldName := assetInfo.Name
 
+		ctx.Stage("Downloading assets")
 		assetData, err := clientutils.GetRequest(client, location)
 		if err != nil {
 			newUploadError("Failed to get asset data", assetInfo, err)
@@ -136,6 +137,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 				return 0, err
 			}
 
+			ctx.Stage("Uploading assets")
 			res := <-uploadQueue.QueueTaskContext(ctx.RunContext, func() (int64, error) {
 				if !ctx.BeginAsset(assetInfo.ID) {
 					return 0, &retry.ExitRetry{Err: ctx.RunContext.Err()}
@@ -164,6 +166,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 						var limited *ide.RateLimitError
 						if errors.As(err, &limited) {
 							// The next start or retry waits once on the shared pacer.
+							ctx.Stage("throttled")
 							adaptiveRate.RateLimited(max(limited.RetryAfter, time.Second) + time.Second)
 						}
 						switch err {
