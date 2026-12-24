@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -14,7 +15,11 @@ import (
 	"time"
 
 	"github.com/kartFr/Asset-Reuploader/internal/roblox"
+	"github.com/kartFr/Asset-Reuploader/internal/taskqueue"
 )
+
+// Polls share a start rate across all asset operations.
+var operationPollPacer = taskqueue.NewUniformPacer(100 * time.Millisecond)
 
 const (
 	createAssetURL   = "https://apis.roblox.com/assets/v1/assets"
@@ -320,7 +325,8 @@ func executeCreateAsset(
 
 		var poll429Streak int
 		for i := 0; i < maxPollAttempts; i++ {
-			time.Sleep(pollInterval)
+			time.Sleep(pollInterval + time.Duration(rand.IntN(250))*time.Millisecond)
+			operationPollPacer.Wait()
 			polled, err := pollOperation(c, operationID)
 			if err != nil {
 				if errors.Is(err, errTokenInvalid) {
@@ -344,6 +350,7 @@ func executeCreateAsset(
 					if wait > 45*time.Second {
 						wait = 45 * time.Second
 					}
+					operationPollPacer.PauseFor(wait)
 					time.Sleep(wait)
 					i--
 					continue
