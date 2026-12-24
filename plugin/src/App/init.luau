@@ -21,11 +21,13 @@ local function getLatestVersion(): string
     local success, objects = pcall(game.GetObjects, game, PLUGIN_ID)
 	if not success then return currentVersion end
 	
-	local latestPlugin = (objects :: any)[1]
-	local latestVersion = string.match(latestPlugin.Version.Value, "^%s*(.-)%s*$") or ""
-	latestPlugin:Destroy()
-
-    return latestVersion
+    local latestPlugin = (objects :: any)[1]
+    if not latestPlugin then return currentVersion end
+    local valid, latestVersion = pcall(function()
+        return string.match(latestPlugin.Version.Value, "^%s*(.-)%s*$") or ""
+    end)
+    latestPlugin:Destroy()
+    return if valid then latestVersion else currentVersion
 end
 
 function App.init(ui: UiLibrary.Ui, plugin: Plugin)
