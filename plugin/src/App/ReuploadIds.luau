@@ -108,7 +108,17 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
         return
     end
     
-    local filteredIds = if explicitIds then findExplicitIds(filterOptions.Instances, explicitIds) else AssetIdFilter.filterInstances(filterOptions)
+    local filteredIds: { [number]: { Instance } }
+    if explicitIds and assetType == "GamePass" then
+        filteredIds = findExplicitIds(filterOptions.Instances, explicitIds)
+    else
+        filteredIds = AssetIdFilter.filterInstances(filterOptions)
+        if explicitIds then
+            local allowed: { [number]: boolean } = {}
+            for _, id in explicitIds do allowed[id] = true end
+            for id in filteredIds do if not allowed[id] then filteredIds[id] = nil end end
+        end
+    end
     if next(filteredIds) == nil then
         ui:Notify("Notification", "No ids found.")
         busy = false

@@ -1,6 +1,7 @@
 --!strict
 local UiLibrary = require("../../UiLibrary")
 
+local parseIds = require("../ParseIds")
 local MarketplaceService = game:GetService("MarketplaceService")
 
 return function(ui: UiLibrary.Ui, plugin: Plugin)
@@ -31,38 +32,29 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
 
     placeList = tab:CreateList()
 
-	local placeInput = placeList:AddInput("Place Id", function(input)
-		local placeId = tonumber(input)
-        local success, productInfo = pcall(MarketplaceService.GetProductInfo, MarketplaceService, placeId)
-
-        if not success then
-            ui:Notify("Notification", "Error getting product info.") 
-            return 
-        end
-
-        local assetTypeId = (productInfo :: any).AssetTypeId
-		if assetTypeId ~= 9 then
-            ui:Notify("Notification", "Invalid place id.") 
-            return 
-        end
-
-        local stringPlaceId = tostring(placeId)
-		if placeList.elements[stringPlaceId] then
-            ui:Notify("Notification", "Place id is in list.") 
-            return 
-        end
-
-		local element = placeList:CreateElement(stringPlaceId)
-            :AddDestroyButton()
-        
-        element.instance.TextLabel.Text = `({placeId}) {(productInfo :: any).Name}`
-	end)
+    local pending: { [number]: boolean } = {}
+    local placeInput = placeList:AddInput("Place IDs, comma separated", function(input)
+        local ids, valid = parseIds(input)
+        if not valid then ui:Notify("Notification", "Enter valid place IDs."); return end
+        task.spawn(function()
+            for _, placeId in ids do
+                local key = tostring(placeId)
+                if placeList.elements[key] or pending[placeId] then continue end
+                pending[placeId] = true
+                local success, info = pcall(MarketplaceService.GetProductInfo, MarketplaceService, placeId)
+                pending[placeId] = nil
+                if not success or info.AssetTypeId ~= 9 then
+                    ui:Notify("Notification", "Invalid or unavailable place ID: " .. key)
+                    continue
+                end
+                if placeList.elements[key] then continue end
+                local element = placeList:CreateElement(key):AddDestroyButton()
+                element.instance.TextLabel.Text = `({placeId}) {info.Name}`
+            end
+        end)
+    end)
 	placeInput:AddTip(ui:CreateTip(
 		"Reuploading needs a place id. Public games under the creator are found automatically."
 	))
 
-    local textBox = placeInput.instance.TextBox
-    textBox:GetPropertyChangedSignal("Text"):Connect(function() 
-        textBox.Text = string.gsub(textBox.Text, "%D", "") 
-    end)
 end

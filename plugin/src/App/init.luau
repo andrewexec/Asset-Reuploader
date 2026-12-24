@@ -7,6 +7,7 @@ local UiLibrary = require("./UiLibrary")
 
 local currentVersion = string.match(script.Parent.Parent.Version.Value, "^%s*(.-)%s*$") or ""
 local tabOrder = {
+    "AssetIds",
     "Animation",
     "GamePass",
     "Sound",

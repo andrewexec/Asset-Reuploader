@@ -1,4 +1,5 @@
 --!strict
+local parseIds = require("../ParseIds")
 local reuploadIds = require("../ReuploadIds")
 local UiLibrary = require("../../UiLibrary")
 
@@ -20,18 +21,12 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
         }, "GamePass", nil, ids)
     end)
     list = tab:CreateList()
-    list:AddInput("Original game pass ID", function(input)
-        if not string.match(input, "^%d+$") then
-            ui:Notify("Notification", "Enter a game pass ID.")
-            return
+    list:AddInput("Game pass IDs, comma separated", function(input)
+        local ids, valid = parseIds(input)
+        if not valid then ui:Notify("Notification", "Enter valid game pass IDs."); return end
+        for _, id in ids do
+            local key = tostring(id)
+            if not list.elements[key] then list:CreateElement(key):AddDestroyButton() end
         end
-        local id = tonumber(input)
-        if not id or id < 1 or id > 9007199254740991 then
-            ui:Notify("Notification", "Invalid game pass ID.")
-            return
-        end
-        local key = tostring(id)
-        if list.elements[key] then return end
-        list:CreateElement(key):AddDestroyButton()
     end)
 end
