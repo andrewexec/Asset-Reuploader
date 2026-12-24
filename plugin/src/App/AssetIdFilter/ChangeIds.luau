@@ -95,7 +95,29 @@ local function transferProperties(oldInstance: Instance, newInstance: Instance)
     end
 end
 
-local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number)
+type MeshReference = { instance: Instance, property: string }
+
+local function indexMeshReferences(filteredIds: { [number]: { Instance } }, pairs: { IdPair }): { [Instance]: { MeshReference } }
+    local index: { [Instance]: { MeshReference } } = {}
+    for _, pair in pairs do
+        for _, instance in filteredIds[pair.oldId] or {} do
+            if instance:IsA("MeshPart") then index[instance] = {} end
+        end
+    end
+    if next(index) == nil then return index end
+    for _, instance in game:GetDescendants() do
+        local properties = if instance:IsA("JointInstance") or instance:IsA("WeldConstraint") or instance:IsA("NoCollisionConstraint")
+            then {"Part0", "Part1"} elseif instance:IsA("ObjectValue") then {"Value"} else {}
+        for _, property in properties do
+            local target = (instance :: any)[property]
+            local refs = if target then index[target] else nil
+            if refs then table.insert(refs, {instance = instance, property = property}) end
+        end
+    end
+    return index
+end
+
+local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number, references: { MeshReference })
     local contentRetrieved, content: Content = retry(3, Content.fromAssetId, newId)
     if not contentRetrieved then
         warn(`failed to get content from {newId}, skipping {oldId}`)
@@ -115,14 +137,10 @@ local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number)
         transferAttributes(meshPart, newMeshPart)
         transferTags(meshPart, newMeshPart)
         newMeshPart.Parent = meshPart.Parent
-        for _, instance in game:GetDescendants() do
-            local properties = if instance:IsA("JointInstance") or instance:IsA("WeldConstraint") or instance:IsA("NoCollisionConstraint")
-                then {"Part0", "Part1"} elseif instance:IsA("ObjectValue") then {"Value"} else {}
-            for _, property in properties do
-                if (instance :: any)[property] == meshPart then
-                    (instance :: any)[property] = newMeshPart
-                    table.insert(changedReferences, { instance = instance, property = property })
-                end
+        for _, entry in references do
+            if (entry.instance :: any)[entry.property] == meshPart then
+                (entry.instance :: any)[entry.property] = newMeshPart
+                table.insert(changedReferences, entry)
             end
         end
         for _, child in meshPart:GetChildren() do
@@ -164,6 +182,7 @@ local instanceIdSetters = {
 }
 
 return function(filteredIds: { [number]: { Instance } }, idsToChange: { IdPair })
+    local meshReferences = indexMeshReferences(filteredIds, idsToChange)
     local waitGroup = WaitGroup.new()
     local scheduled = 0
     local deadline = os.clock() + 0.006
@@ -198,7 +217,12 @@ return function(filteredIds: { [number]: { Instance } }, idsToChange: { IdPair }
 
             scheduled += 1
             waitGroup:Add(function()
-                local success, result = pcall(setInstanceId :: any, instance, oldId, newId)
+                local success, result
+                if className == "MeshPart" then
+                    success, result = pcall(setMeshPart, instance :: MeshPart, oldId, newId, meshReferences[instance] or {})
+                else
+                    success, result = pcall(setInstanceId :: any, instance, oldId, newId)
+                end
                 if not success then warn("Failed to change", instance, `{oldId} to {newId}:`, result) end
             end)
         end
