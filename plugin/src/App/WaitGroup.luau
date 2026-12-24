@@ -4,7 +4,7 @@ local WaitGroup = {}
 local function Add(self: WaitGroup, f: (any) -> ())
     self._threads += 1
     task.spawn(function()
-        f()
+        local success, err = pcall(f)
         self._threads -= 1
 
         local waitThread = self._waitThread
@@ -12,6 +12,7 @@ local function Add(self: WaitGroup, f: (any) -> ())
             self._waitThread = nil
             coroutine.resume(waitThread)
         end
+        if not success then warn("WaitGroup task failed:", err) end
     end)
 end
 
