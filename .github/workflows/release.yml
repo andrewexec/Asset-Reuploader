@@ -11,6 +11,9 @@ on:
                 required: true
                 description: "Version of executable"
 
+env:
+    RELEASE_VERSION: ${{ inputs.version }}
+
 jobs:
     create-release:
         name: Create Release
@@ -20,14 +23,18 @@ jobs:
 
             - name: Create tag
               run: |
-                  git tag ${{ github.event.inputs.version }}
-                  git push origin ${{ github.event.inputs.version }}
+                  if [[ ! "$RELEASE_VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+                    echo "Invalid release version" >&2
+                    exit 1
+                  fi
+                  git tag -- "$RELEASE_VERSION"
+                  git push origin "refs/tags/$RELEASE_VERSION"
     
             - name: Create release
               env:
                 GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               run: 
-                gh release create ${{ github.event.inputs.version }} --draft --title v${{ github.event.inputs.version }}
+                gh release create "$RELEASE_VERSION" --draft --title "v$RELEASE_VERSION"
 
     build-plugin:
         needs: ["create-release"]
@@ -40,15 +47,18 @@ jobs:
             uses: ok-nick/setup-aftman@v0.4.2
     
           - name: Get plugin version
-            run: echo "pluginVersion=$(cat plugin/Version.txt)" >> $GITHUB_ENV
+            run: |
+              version=$(tr -d '\r\n' < plugin/Version.txt)
+              [[ "$version" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 1
+              echo "pluginVersion=$version" >> "$GITHUB_ENV"
     
           - name: Build plugin
-            run: rojo build plugin --output AssetReuploader${{ env.pluginVersion }}.rbxm
+            run: rojo build plugin --output "AssetReuploader$pluginVersion.rbxm"
     
           - name: Upload to release
             env:
               GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-            run: gh release upload ${{ github.event.inputs.version }} AssetReuploader${{ env.pluginVersion }}.rbxm
+            run: gh release upload "$RELEASE_VERSION" "AssetReuploader$pluginVersion.rbxm"
 
     build:
         needs: ["create-release"]
@@ -98,9 +108,9 @@ jobs:
               GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} 
             run: |
               if [ "${{ matrix.os }}" = "windows-latest" ]; then
-                7z a -sdel AssetReuploader-${{ github.event.inputs.version }}-${{ matrix.name }}.zip CHANGELOG.md config.ini LICENSE ./AssetReuploader*
+                7z a -sdel "AssetReuploader-$RELEASE_VERSION-${{ matrix.name }}.zip" CHANGELOG.md config.ini LICENSE ./AssetReuploader*
               else
-                zip -jr AssetReuploader-${{ github.event.inputs.version }}-${{ matrix.name }}.zip CHANGELOG.md config.ini LICENSE ./AssetReuploader*
+                zip -jr "AssetReuploader-$RELEASE_VERSION-${{ matrix.name }}.zip" CHANGELOG.md config.ini LICENSE ./AssetReuploader*
               fi
             
-              gh release upload ${{ github.event.inputs.version }} AssetReuploader-${{ github.event.inputs.version }}-${{ matrix.name }}.zip
+              gh release upload "$RELEASE_VERSION" "AssetReuploader-$RELEASE_VERSION-${{ matrix.name }}.zip"
