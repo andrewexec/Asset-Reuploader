@@ -70,7 +70,11 @@ func getOutputFileName(reuploadType string) string {
 
 func serve(c *roblox.Client, profile string) error {
 	fmt.Printf("Upload dashboard: http://localhost:%s/ui\n", port)
-	return http.ListenAndServe(net.JoinHostPort("127.0.0.1", port), localOnly(newSessionServer(c, profile)))
+	server := &http.Server{
+		Addr: net.JoinHostPort("127.0.0.1", port), Handler: localOnly(newSessionServer(c, profile)),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 45 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+	return server.ListenAndServe()
 }
 
 // The plugin and dashboard only use localhost. Reject other hostnames and
@@ -122,17 +126,19 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 	mux.HandleFunc("GET /ui/view.js", dashboardAsset("text/javascript; charset=utf-8", dashboardJS))
 	mux.HandleFunc("GET /outcomes", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		defer mu.Unlock()
 		if current == nil || r.URL.Query().Get("job") != run.token {
+			mu.Unlock()
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		writeJSON(w, current.snapshot())
+		items := current.snapshot()
+		mu.Unlock()
+		writeJSON(w, items)
 	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		defer mu.Unlock()
 		status := run.status
+		status.Events = append([]string(nil), status.Events...)
 		if !run.started.IsZero() {
 			end := run.ended
 			if end.IsZero() {
@@ -143,6 +149,7 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 				status.EtaMs = status.ElapsedMs * int64(status.Total-status.Processed) / int64(status.Processed)
 			}
 		}
+		mu.Unlock()
 		writeJSON(w, status)
 	})
 	finish := func() string {
@@ -185,13 +192,14 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 			return
 		}
 		mu.Lock()
-		defer mu.Unlock()
 		if !run.cursorMode || r.URL.Query().Get("job") != run.token {
+			mu.Unlock()
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		cursor, err := strconv.Atoi(r.URL.Query().Get("cursor"))
 		if err != nil || (cursor != run.cursor && cursor != run.cursor+run.pageSize) {
+			mu.Unlock()
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -207,21 +215,15 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 		if run.pageSize == 0 && !run.busy {
 			state = finish()
 		}
-		writeJSON(w, struct {
+		page := struct {
 			Items  []response.ResponseItem `json:"items"`
 			Cursor int                     `json:"cursor"`
 			State  string                  `json:"state"`
-		}{items[:run.pageSize], run.cursor + run.pageSize, state})
+		}{items[:run.pageSize], run.cursor + run.pageSize, state}
+		mu.Unlock()
+		writeJSON(w, page)
 	})
 	startReuploadRequest := func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		// Once work is complete, a fresh request may supersede unread results from
-		// a disconnected client. An active job is never replaced.
-		if run.busy || (!run.finished && time.Since(run.ended) < 2*time.Minute) {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
 		var req request.RawRequest
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUploadSize))
 		if err != nil {
@@ -238,6 +240,14 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 		}
 		if !assets.DoesModuleExist(req.AssetType) {
 			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		// A new request cannot replace an active run or unacknowledged results.
+		if run.busy || (!run.finished && time.Since(run.ended) < 2*time.Minute) {
+			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 
