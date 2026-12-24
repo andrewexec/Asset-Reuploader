@@ -190,6 +190,16 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
         exportJson = plugin:GetSetting("ExportJSON")
     }
     
+    local checked, preflightData = connection:Send("/preflight", HttpService:JSONEncode(request))
+    local decoded, preflight = pcall(HttpService.JSONDecode, HttpService, preflightData)
+    if not checked or not decoded or type(preflight) ~= "table" or preflight.error then
+        ui:Notify("Notification", "Preflight failed. Check the companion version, account and permissions.")
+        busy = false
+        connection:Destroy()
+        return
+    end
+    ui:Notify("Notification", `Using {preflight.username} for {preflight.placeName} (universe {preflight.universeId}).`)
+
     local success, statusCode = connection:SendReupload(HttpService:JSONEncode(request))
     if not success then
         local message: string = (StatusCodes :: any)[statusCode] or ("Unable to send data to localhost.\n" .. statusCode)

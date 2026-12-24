@@ -106,6 +106,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		}
 	})
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /preflight", preflight(c))
 	mux.HandleFunc("GET /ui", dashboardPage)
 	mux.HandleFunc("GET /ui/view.css", dashboardAsset("text/css; charset=utf-8", dashboardCSS))
 	mux.HandleFunc("GET /ui/view.js", dashboardAsset("text/javascript; charset=utf-8", dashboardJS))

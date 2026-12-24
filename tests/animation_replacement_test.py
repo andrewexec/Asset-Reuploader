@@ -90,6 +90,10 @@ def reupload_harness():
     local testConnection = {}
     function testConnection.new()
         currentConnection = {destroyed = false}
+        function currentConnection:Send(path, data)
+            assert(path == "/preflight")
+            return true, "preflight"
+        end
         function currentConnection:SendReupload(data)
             assert(data == "encoded request")
             return true, ""
@@ -111,6 +115,7 @@ def reupload_harness():
         end},
     }
     function services.HttpService:JSONDecode(data)
+        if data == "preflight" then return {username="tester", placeName="test", universeId=1} end
         if data == "first" then return {{oldId=1234567,newId=2345678}} end
         if data == "second" then return {{oldId=2345678,newId=3456789}} end
         if data == "conflict" then return {{oldId=1234567,newId=4567890}} end

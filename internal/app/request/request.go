@@ -20,6 +20,7 @@ type RawRequest struct {
 }
 
 type Request struct {
+	PlaceName       string
 	UniverseID      int64
 	PlaceID         int64
 	CreatorID       int64
@@ -41,6 +42,7 @@ func FromRawRequest(c *roblox.Client, req *RawRequest) (*Request, error) {
 	}
 
 	return &Request{
+		PlaceName:       placesInfo[0].Name,
 		UniverseID:      placesInfo[0].UniverseID,
 		PlaceID:         placeID,
 		CreatorID:       req.CreatorID,
