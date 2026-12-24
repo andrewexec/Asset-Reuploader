@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/kartFr/Asset-Reuploader/internal/app/config"
 	"github.com/kartFr/Asset-Reuploader/internal/console"
-	"github.com/kartFr/Asset-Reuploader/internal/files"
 	"github.com/kartFr/Asset-Reuploader/internal/roblox"
 )
 
@@ -58,15 +56,7 @@ func (s accountStore) load(name string) (accountCredentials, error) {
 	if err != nil {
 		return accountCredentials{}, err
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return accountCredentials{}, err
-	}
-	var creds accountCredentials
-	if err := json.Unmarshal(data, &creds); err != nil || creds.UserID <= 0 || creds.Cookie == "" || creds.APIKey == "" {
-		return accountCredentials{}, fmt.Errorf("profile %q has invalid credentials", name)
-	}
-	return creds, nil
+	return loadSealed(path)
 }
 
 func (s accountStore) save(name string, creds accountCredentials) error {
@@ -74,14 +64,7 @@ func (s accountStore) save(name string, creds accountCredentials) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(string(s), 0700); err != nil {
-		return err
-	}
-	data, err := json.Marshal(creds)
-	if err != nil {
-		return err
-	}
-	return files.WritePrivate(path, data)
+	return saveSealed(path, creds)
 }
 
 // chooseAccount selects one credential pair before any upload can start.
@@ -142,19 +125,26 @@ func chooseAccount(store accountStore) (*roblox.Client, string, error) {
 }
 
 func openDefaultAccount() (*roblox.Client, error) {
-	cookiePath, keyPath := config.Get("cookie_file"), config.Get("api_key_file")
-	data, err := os.ReadFile(cookiePath)
+	path := filepath.Join(string(accountStore(accountDir)), "default-session.enc.json")
+	creds, err := loadSealed(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	cookie, legacyKey := parseCookieFile(string(data))
-	keyData, err := os.ReadFile(keyPath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	apiKey := strings.TrimSpace(string(keyData))
-	if apiKey == "" {
-		apiKey = strings.TrimSpace(config.Get("api_key"))
+	if errors.Is(err, os.ErrNotExist) {
+		cookiePath, keyPath := config.Get("cookie_file"), config.Get("api_key_file")
+		data, readErr := os.ReadFile(cookiePath)
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			return nil, readErr
+		}
+		cookie, legacyKey := parseCookieFile(string(data))
+		keyData, readErr := os.ReadFile(keyPath)
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			return nil, readErr
+		}
+		apiKey := strings.TrimSpace(string(keyData))
+		if apiKey == "" {
+			apiKey = strings.TrimSpace(config.Get("api_key"))
+		}
 		if apiKey == "" {
 			apiKey = legacyKey
 		}
@@ -162,19 +152,19 @@ func openDefaultAccount() (*roblox.Client, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := files.WritePrivate(keyPath, []byte(apiKey+"\n")); err != nil {
-			return nil, err
-		}
+		creds = accountCredentials{Cookie: cookie, APIKey: apiKey}
 	}
-	client, err := authenticateAccount(cookie, 0)
+	client, err := authenticateAccount(creds.Cookie, creds.UserID)
 	if err != nil {
 		return nil, err
 	}
-	save := func(token string) error { return files.WritePrivate(cookiePath, []byte(token+"\n")) }
+	save := func(token string) error {
+		return saveSealed(path, accountCredentials{UserID: client.UserInfo().ID, Cookie: token, APIKey: creds.APIKey})
+	}
 	if err := save(client.Cookie()); err != nil {
 		return nil, err
 	}
-	client.ConfigureSession(apiKey, save)
+	client.ConfigureSession(creds.APIKey, save)
 	return client, nil
 }
 

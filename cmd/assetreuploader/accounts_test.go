@@ -2,13 +2,16 @@ package main
 
 import (
 	"errors"
+	"github.com/zalando/go-keyring"
 	"os"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 )
 
 func TestAccountStoreSeparatesProfilesAndRefresh(t *testing.T) {
+	keyring.MockInit()
 	store := accountStore(t.TempDir())
 	alice := accountCredentials{UserID: 1, Cookie: "cookie-a", APIKey: "key-a"}
 	bob := accountCredentials{UserID: 2, Cookie: "cookie-b", APIKey: "key-b"}
@@ -54,5 +57,22 @@ func TestParseLegacyCookieAndKey(t *testing.T) {
 	cookie, key := parseCookieFile("\r\n legacy-cookie \r\napi-key: legacy-key\r\n")
 	if cookie != "legacy-cookie" || key != "legacy-key" {
 		t.Fatal("legacy credentials no longer parse")
+	}
+}
+
+func TestLegacyProfileMigratesWithoutPlaintext(t *testing.T) {
+	keyring.MockInit()
+	store := accountStore(t.TempDir())
+	path, _ := store.path("legacy")
+	if err := os.WriteFile(path, []byte(`{"userId":1,"cookie":"secret-cookie","apiKey":"secret-key"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	creds, err := store.load("legacy")
+	if err != nil || creds.Cookie != "secret-cookie" {
+		t.Fatal("migration failed", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(data), "secret-cookie") || strings.Contains(string(data), "secret-key") {
+		t.Fatal("plaintext remains", err)
 	}
 }
