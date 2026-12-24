@@ -110,7 +110,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 				func(try int) (*assets.PermissionResponse, error) {
 					pauseController.WaitIfPaused()
 					if try > 1 {
-						uploadQueue.Limiter.Wait()
+						permissionQueue.Limiter.Wait()
 					}
 
 					permissionReponse, err := permissionHandler()
@@ -192,10 +192,6 @@ func Reupload(ctx *context.Context, r *request.Request) {
 		newID := res.Result
 		newValue := ctx.AddProcessed(1)
 		logger.Success(uploaderror.New(int(newValue), idsToUpload, "", assetInfo, newID))
-		resp.AddItem(response.ResponseItem{
-			OldID: assetInfo.ID,
-			NewID: newID,
-		})
 
 		if _, err = grantPermissions(newID); err != nil {
 			message := fmt.Sprintf(">> %s(%d) failed to grant permission: ", assetInfo.Name, newID) + err.Error()
@@ -205,6 +201,11 @@ func Reupload(ctx *context.Context, r *request.Request) {
 				logger.Error(message)
 			}
 		} else {
+			resp.AddItem(response.ResponseItem{
+				OldID: assetInfo.ID,
+				NewID: newID,
+			})
+
 			message := fmt.Sprintf(">> %s(%d) granted permission", assetInfo.Name, newID)
 			if pauseController.IsPaused {
 				color.Info.Fprintln(logger.History, message)
