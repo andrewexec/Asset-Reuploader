@@ -29,20 +29,14 @@ func (w *fixedWindow) timeRemaining(t time.Time) time.Duration {
 func (w *fixedWindow) Increment() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-
-	if w.timeRemaining(time.Now()) < 0 {
-		w.start = time.Now()
-		w.requests = max(w.requests-w.limit, 0)
-	}
-
-	if w.requests < 0 {
+	now := time.Now()
+	if !now.Before(w.start.Add(w.window)) {
+		w.start = now
 		w.requests = 0
 	}
-
 	if w.requests >= w.limit {
 		return false
 	}
-
 	w.requests++
 	return true
 }
@@ -56,18 +50,15 @@ func (w *fixedWindow) Decrement() {
 }
 
 func (w *fixedWindow) Wait() {
-	if w.Increment() {
-		return
+	for {
+		if w.Increment() {
+			return
+		}
+		w.mu.Lock()
+		ready := w.start.Add(w.window)
+		w.mu.Unlock()
+		if delay := time.Until(ready); delay > 0 {
+			time.Sleep(delay)
+		}
 	}
-
-	w.mu.Lock()
-
-	w.requests++
-	nextWindow := (w.requests-1)/w.limit + 1
-	nextWindowTime := w.start.Add(w.window * time.Duration(nextWindow))
-
-	w.mu.Unlock()
-
-	time.Sleep(w.timeRemaining(nextWindowTime))
-	w.Decrement()
 }
