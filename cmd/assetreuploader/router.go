@@ -192,7 +192,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		defer mu.Unlock()
 		// Once work is complete, a fresh request may supersede unread results from
 		// a disconnected client. An active job is never replaced.
-		if run.busy || (!run.finished && (!run.cursorMode || time.Since(run.ended) < 2*time.Minute)) {
+		if run.busy || (!run.finished && time.Since(run.ended) < 2*time.Minute) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
