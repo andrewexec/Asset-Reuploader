@@ -130,16 +130,16 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			return
 		}
 
-		if !ctx.BeginAsset(assetInfo.ID) {
-			return
-		}
 		newID, err := ctx.Animations.Upload(sha256.Sum256(assetData.Bytes()), func() (int64, error) {
 			uploadHandler, err := ide.NewUploadAnimationHandler(client, assetInfo.Name, "", assetData, groupID)
 			if err != nil {
 				return 0, err
 			}
 
-			res := <-uploadQueue.QueueTask(func() (int64, error) {
+			res := <-uploadQueue.QueueTaskContext(ctx.RunContext, func() (int64, error) {
+				if !ctx.BeginAsset(assetInfo.ID) {
+					return 0, &retry.ExitRetry{Err: ctx.RunContext.Err()}
+				}
 				id, err := retry.Do(
 					retry.NewOptions(
 						retry.Tries(animationUploadRetryTries),
@@ -147,8 +147,13 @@ func Reupload(ctx *context.Context, r *request.Request) {
 					),
 					func(try int) (int64, error) {
 						pauseController.WaitIfPaused()
+						if err := ctx.RunContext.Err(); err != nil {
+							return 0, &retry.ExitRetry{Err: err}
+						}
 						if try > 1 {
-							uploadQueue.Limiter.Wait()
+							if !uploadQueue.Limiter.WaitContext(ctx.RunContext) {
+								return 0, &retry.ExitRetry{Err: ctx.RunContext.Err()}
+							}
 						}
 
 						id, err := uploadHandler()
@@ -186,6 +191,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			return res.Result, res.Error
 		})
 		if err != nil {
+			if ctx.RunContext.Err() != nil {
+				return
+			}
 			assetInfo.Name = oldName
 			newUploadError("Failed to upload", assetInfo, err)
 			return

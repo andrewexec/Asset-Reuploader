@@ -2,6 +2,7 @@ package taskqueue
 
 import (
 	"container/list"
+	"context"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,8 +26,12 @@ func NewUniformPacer(minGap time.Duration) *UniformPacer {
 	return &UniformPacer{gap: minGap}
 }
 
-func (p *UniformPacer) Wait() {
+func (p *UniformPacer) Wait() { p.WaitContext(context.Background()) }
+func (p *UniformPacer) WaitContext(ctx context.Context) bool {
 	for {
+		if ctx.Err() != nil {
+			return false
+		}
 		p.mu.Lock()
 		now := time.Now()
 		ready := p.next
@@ -36,11 +41,13 @@ func (p *UniformPacer) Wait() {
 		if !now.Before(ready) {
 			p.next = now.Add(p.gap)
 			p.mu.Unlock()
-			return
+			return true
 		}
 		p.mu.Unlock()
 		// Recheck after waking: a 429 may have extended the cooldown.
-		time.Sleep(ready.Sub(now))
+		if !waitContext(ctx, ready.Sub(now)) {
+			return false
+		}
 	}
 }
 
@@ -132,6 +139,9 @@ func (q *SmoothQueue[R]) SetAntiBurstBreather(every int, pause time.Duration) {
 }
 
 func (q *SmoothQueue[R]) QueueTask(f func() (R, error)) chan TaskResult[R] {
+	return q.QueueTaskContext(context.Background(), f)
+}
+func (q *SmoothQueue[R]) QueueTaskContext(ctx context.Context, f func() (R, error)) chan TaskResult[R] {
 	c := make(chan TaskResult[R], 1)
 
 	q.mutex.Lock()
@@ -139,6 +149,7 @@ func (q *SmoothQueue[R]) QueueTask(f func() (R, error)) chan TaskResult[R] {
 
 	q.tasks.PushBack(task[R]{
 		Func: f,
+		Ctx:  ctx,
 		Chan: c,
 	})
 
@@ -171,12 +182,21 @@ func (q *SmoothQueue[R]) scheduler() {
 		q.tasks.Remove(e)
 		q.mutex.Unlock()
 
-		q.sem <- struct{}{}
-		q.Limiter.Wait()
+		select {
+		case q.sem <- struct{}{}:
+		case <-t.Ctx.Done():
+			t.Chan <- TaskResult[R]{Error: t.Ctx.Err()}
+			continue
+		}
+		if !q.Limiter.WaitContext(t.Ctx) {
+			<-q.sem
+			t.Chan <- TaskResult[R]{Error: t.Ctx.Err()}
+			continue
+		}
 		if n := q.breatherEvery.Load(); n > 0 {
 			c := q.breathCount.Add(1)
 			if c%uint64(n) == 0 {
-				time.Sleep(time.Duration(q.breatherPauseNs.Load()))
+				waitContext(t.Ctx, time.Duration(q.breatherPauseNs.Load()))
 			}
 		}
 		go func(t task[R]) {

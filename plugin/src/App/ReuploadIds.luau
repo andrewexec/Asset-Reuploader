@@ -136,11 +136,13 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
     local function onDataRecieved(data: string)
         local success, result = pcall(HttpService.JSONDecode, HttpService, data)
         if not success then
-            if data ~= "done" and data ~= "failed" then return end
+            if data ~= "done" and data ~= "failed" and data ~= "cancelled" then return end
             
             local replaced = 0
             replaced = applyResults()
-            if data == "failed" then
+            if data == "cancelled" then
+ ui:Notify("Notification", `Cancelled. Applied {replaced} completed replacements.`)
+ elseif data == "failed" then
                 ui:Notify("Notification", "Upload could not start. Check the executable for details.")
             elseif assetType == "GamePass" then
                 local total = if explicitIds then #explicitIds else #AssetIdFilter.getIdArray(filteredIds)

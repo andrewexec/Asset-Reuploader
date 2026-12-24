@@ -1,6 +1,7 @@
 package sound
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -11,7 +12,7 @@ import (
 	"github.com/kartFr/Asset-Reuploader/internal/app/assets/shared/assetutils"
 	"github.com/kartFr/Asset-Reuploader/internal/app/assets/shared/clientutils"
 	"github.com/kartFr/Asset-Reuploader/internal/app/assets/shared/uploaderror"
-	"github.com/kartFr/Asset-Reuploader/internal/app/context"
+	appcontext "github.com/kartFr/Asset-Reuploader/internal/app/context"
 	"github.com/kartFr/Asset-Reuploader/internal/app/request"
 	"github.com/kartFr/Asset-Reuploader/internal/app/response"
 	"github.com/kartFr/Asset-Reuploader/internal/atomicarray"
@@ -55,7 +56,7 @@ func MoveValueToTop[T comparable](arr *atomicarray.AtomicArray[T], value T) {
 	})
 }
 
-func Reupload(ctx *context.Context, r *request.Request) {
+func Reupload(ctx *appcontext.Context, r *request.Request) {
 	client := ctx.Client
 	logger := ctx.Logger
 	pauseController := ctx.PauseController
@@ -112,6 +113,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 				retry.NewOptions(retry.Tries(3)),
 				func(try int) (*assets.PermissionResponse, error) {
 					pauseController.WaitIfPaused()
+					if err := ctx.RunContext.Err(); err != nil {
+						return nil, &retry.ExitRetry{Err: err}
+					}
 					if try > 1 {
 						permissionQueue.Limiter.Wait()
 					}
@@ -154,16 +158,21 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			return
 		}
 
-		if !ctx.BeginAsset(assetInfo.ID) {
-			return
-		}
-		res := <-uploadQueue.QueueTask(func() (int64, error) {
+		res := <-uploadQueue.QueueTaskContext(ctx.RunContext, func() (int64, error) {
+			if !ctx.BeginAsset(assetInfo.ID) {
+				return 0, &retry.ExitRetry{Err: context.Canceled}
+			}
 			return retry.Do(
 				retry.NewOptions(retry.Tries(3)),
 				func(try int) (int64, error) {
 					pauseController.WaitIfPaused()
+					if err := ctx.RunContext.Err(); err != nil {
+						return 0, &retry.ExitRetry{Err: err}
+					}
 					if try > 1 {
-						uploadQueue.Limiter.Wait()
+						if !uploadQueue.Limiter.WaitContext(ctx.RunContext) {
+							return 0, &retry.ExitRetry{Err: ctx.RunContext.Err()}
+						}
 					}
 
 					uploadResponse, err := uploadHandler()
@@ -190,6 +199,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			)
 		})
 		if err := res.Error; err != nil {
+			if ctx.RunContext.Err() != nil {
+				return
+			}
 			assetInfo.Name = oldName
 			newUploadError("Failed to upload", assetInfo, err)
 			return

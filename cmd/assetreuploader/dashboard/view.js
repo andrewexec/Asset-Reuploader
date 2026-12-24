@@ -1,8 +1,9 @@
 const byId = (id) => document.getElementById(id);
 const format = new Intl.NumberFormat();
-const states = { idle: "Idle", uploading: "Uploading", delivering: "Sending results", finished: "Finished", failed: "Failed", cancelled: "Cancelled" };
+const states = { idle: "Idle", uploading: "Uploading", delivering: "Sending results", finished: "Finished", failed: "Failed", cancelled: "Cancelled", cancelling: "Cancelling" };
 let results = [];
 let lastJob = "";
+let activeJob = "";
 let assetType = "";
 
 function renderResults() {
@@ -31,6 +32,8 @@ async function refresh() {
     if (!response.ok) throw new Error("Could not read upload status");
     const run = await response.json();
     assetType = run.assetType || "";
+    activeJob = run.jobId || "";
+    byId("cancel-run").disabled = run.state !== "uploading";
     const processed = Math.min(run.total, Math.max(run.processed, run.uploaded));
     const percent = run.total > 0 ? Math.floor(processed * 100 / run.total) : 0;
     const seconds = Math.floor(run.elapsedMs / 1000);
@@ -87,3 +90,12 @@ async function refreshHistory() {
 byId("history-filter").addEventListener("input", renderHistory);
 setInterval(() => { void refreshHistory(); }, 15000);
 void refreshHistory();
+
+byId("cancel-run").onclick = async () => {
+  if (!activeJob) return;
+  byId("cancel-run").disabled = true;
+  try {
+    const response = await fetch("/cancel?job=" + encodeURIComponent(activeJob), {method:"POST", headers:{"X-Asset-Reuploader":"1"}});
+    if (!response.ok) throw new Error(await response.text());
+  } catch (error) { byId("stage").textContent = "Cancellation failed: " + error.message; }
+};

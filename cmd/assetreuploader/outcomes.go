@@ -69,7 +69,7 @@ func (o *outcomes) fail(id int64, reason string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	item, ok := o.items[id]
-	if !ok || item.State == "success" {
+	if !ok || item.State == "success" || item.State == "unknown" || item.State == "failed" {
 		return
 	}
 	if item.State == "processing" {
@@ -124,4 +124,10 @@ func (o *outcomes) snapshot() []assetOutcome {
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].OldID < items[j].OldID })
 	return items
+}
+
+func (o *outcomes) stop() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.stopped = true
 }

@@ -1,6 +1,7 @@
 package request
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/kartFr/Asset-Reuploader/internal/roblox"
@@ -8,8 +9,9 @@ import (
 )
 
 type RunHooks struct {
-	Begin func(int64) bool
-	Fail  func(int64, string)
+	Context context.Context
+	Begin   func(int64) bool
+	Fail    func(int64, string)
 }
 
 type RawRequest struct {

@@ -35,6 +35,9 @@ func NewReuploadHandlerWithType(assetType string, c *roblox.Client, r *request.R
 		ctx.OnProcessed = onProcessed
 		if r.Hooks != nil {
 			ctx.Begin, ctx.Failure = r.Hooks.Begin, r.Hooks.Fail
+			if r.Hooks.Context != nil {
+				ctx.RunContext = r.Hooks.Context
+			}
 		}
 
 		console.ClearScreen()

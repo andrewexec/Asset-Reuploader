@@ -1,6 +1,7 @@
 package context
 
 import (
+	"context"
 	"sync/atomic"
 
 	"github.com/kartFr/Asset-Reuploader/internal/app/response"
@@ -10,6 +11,7 @@ import (
 )
 
 type Context struct {
+	RunContext         context.Context
 	Client             *roblox.Client
 	Logger             *logger
 	PauseController    *pauseController
@@ -27,6 +29,7 @@ type Context struct {
 
 func New(c *roblox.Client, resp *response.Response) *Context {
 	return &Context{
+		RunContext:      context.Background(),
 		Client:          c,
 		Logger:          newLogger(),
 		PauseController: newPauseController(),
@@ -44,6 +47,9 @@ func (c *Context) AddProcessed(n int32) int32 {
 }
 
 func (c *Context) BeginAsset(id int64) bool {
+	if c.RunContext.Err() != nil {
+		return false
+	}
 	if c.Begin == nil {
 		return true
 	}

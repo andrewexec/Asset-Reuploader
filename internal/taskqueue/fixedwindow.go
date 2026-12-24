@@ -1,6 +1,7 @@
 package taskqueue
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -44,16 +45,22 @@ func (w *fixedWindow) Decrement() {
 	}
 }
 
-func (w *fixedWindow) Wait() {
+func (w *fixedWindow) Wait() { w.WaitContext(context.Background()) }
+func (w *fixedWindow) WaitContext(ctx context.Context) bool {
 	for {
+		if ctx.Err() != nil {
+			return false
+		}
 		if w.Increment() {
-			return
+			return true
 		}
 		w.mu.Lock()
 		ready := w.start.Add(w.window)
 		w.mu.Unlock()
 		if delay := time.Until(ready); delay > 0 {
-			time.Sleep(delay)
+			if !waitContext(ctx, delay) {
+				return false
+			}
 		}
 	}
 }

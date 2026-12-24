@@ -24,7 +24,7 @@ local function poll(self: Connection)
                     if #result.items > 0 then
                         self.onDataRecieved(HttpService:JSONEncode(result.items))
                     end
-                    if result.state == "done" or result.state == "failed" then self.onDataRecieved(result.state) end
+                    if result.state == "done" or result.state == "failed" or result.state == "cancelled" then self.onDataRecieved(result.state) end
                 end
             end)
             ok = consumed

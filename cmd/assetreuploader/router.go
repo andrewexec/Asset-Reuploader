@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -46,6 +47,8 @@ type uploadRun struct {
 	finished       bool
 	busy           bool
 	failed         bool
+	cancelled      bool
+	cancel         context.CancelFunc
 	started, ended time.Time
 	status         progressStatus
 }
@@ -80,7 +83,7 @@ func localOnly(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		if r.Method == http.MethodPost && (r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "") {
+		if r.Method == http.MethodPost && (r.Header.Get("Origin") != "" || r.Header.Get("Sec-Fetch-Site") != "") && !(r.Header.Get("X-Asset-Reuploader") == "1" && r.Header.Get("Origin") == "http://"+r.Host && r.Header.Get("Sec-Fetch-Site") == "same-origin") {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -140,6 +143,10 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 	})
 	finish := func() string {
 		run.finished = true
+		if run.cancelled {
+			run.status.State = "cancelled"
+			return "cancelled"
+		}
 		if run.failed {
 			return "failed"
 		}
@@ -230,26 +237,30 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			return
 		}
 
+		runCtx, cancel := context.WithCancel(context.Background())
 		current = newOutcomes(req.IDs)
-		req.Hooks = &request.RunHooks{Begin: current.begin, Fail: current.fail}
+		req.Hooks = &request.RunHooks{Context: runCtx, Begin: current.begin, Fail: current.fail}
 		start, err := handler(req.AssetType, c, &req, resp, func(count int) {
 			mu.Lock()
 			defer mu.Unlock()
 			run.status.Processed = min(run.status.Total, run.status.Processed+count)
 		})
 		if err != nil {
+			cancel()
 			color.Error.Println(err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		token := make([]byte, 16)
 		if _, err := rand.Read(token); err != nil {
+			cancel()
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		if c != nil {
 			journal, err := newRunJournal(runsDirectory, hex.EncodeToString(token), accountID(c), req, "")
 			if err != nil {
+				cancel()
 				color.Error.Println("Cannot create run history:", err)
 				w.WriteHeader(http.StatusInternalServerError)
 				return
@@ -257,7 +268,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			current.journal = journal
 		}
 		run = uploadRun{
-			token: hex.EncodeToString(token), cursorMode: req.ResultCursor, busy: true, started: time.Now(),
+			cancel: cancel, token: hex.EncodeToString(token), cursorMode: req.ResultCursor, busy: true, started: time.Now(),
 			status: progressStatus{JobID: hex.EncodeToString(token), State: "uploading", AssetType: req.AssetType, Total: len(req.IDs)},
 		}
 		run.event("Request accepted.")
@@ -269,12 +280,15 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 
 		go func() {
 			err := start()
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				current.stop()
+			}
 			current.finish()
 			if current.storageErr != nil && err == nil {
 				err = current.storageErr
 			}
-			mu.Lock()
-			defer mu.Unlock()
 			if exportName != "" && len(history) > 0 {
 				if data, marshalErr := json.Marshal(history); marshalErr == nil {
 					if writeErr := files.Write(exportName, string(data)); writeErr != nil {
@@ -285,6 +299,14 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			}
 			history = nil
 			run.busy, run.ended = false, time.Now()
+			if runCtx.Err() != nil {
+				run.cancelled = true
+				run.status.State = "cancelled"
+				run.event("Cancelled. Completed replacements are preserved.")
+				cancel()
+				return
+			}
+			cancel()
 			if err != nil {
 				run.failed = true
 				run.status.State = "failed"
@@ -303,6 +325,23 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	}
+	mux.HandleFunc("POST /cancel", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Asset-Reuploader") != "1" {
+			http.Error(w, "Missing control header", 403)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !run.busy || r.URL.Query().Get("job") != run.token {
+			http.Error(w, "No matching active run", 409)
+			return
+		}
+		current.stop()
+		run.cancel()
+		run.status.State = "cancelling"
+		run.event("Cancellation requested. In-flight uploads will finish.")
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /reupload", startReuploadRequest)
 	uploads := &chunkUploads{startReupload: startReuploadRequest}
 	mux.HandleFunc("POST /reupload/chunks/start", uploads.start)

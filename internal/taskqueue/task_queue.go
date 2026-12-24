@@ -2,6 +2,7 @@ package taskqueue
 
 import (
 	"container/list"
+	"context"
 	"sync"
 	"time"
 )
@@ -12,6 +13,7 @@ type TaskResult[R any] struct {
 }
 
 type task[R any] struct {
+	Ctx  context.Context
 	Func func() (R, error)
 	Chan chan TaskResult[R]
 }
@@ -20,6 +22,7 @@ type Queue[R any] struct {
 	Limiter *fixedWindow
 
 	interval           time.Duration
+	next               time.Time
 	isSchedulerRunning bool
 	mutex              sync.Mutex
 	tasks              *list.List
@@ -35,13 +38,17 @@ func New[R any](window time.Duration, limit int) *Queue[R] {
 }
 
 func (q *Queue[R]) QueueTask(f func() (R, error)) chan TaskResult[R] {
-	c := make(chan TaskResult[R])
+	return q.QueueTaskContext(context.Background(), f)
+}
+func (q *Queue[R]) QueueTaskContext(ctx context.Context, f func() (R, error)) chan TaskResult[R] {
+	c := make(chan TaskResult[R], 1)
 
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 
 	q.tasks.PushBack(task[R]{
 		Func: f,
+		Ctx:  ctx,
 		Chan: c,
 	})
 
@@ -68,7 +75,14 @@ func (q *Queue[R]) scheduler() {
 		q.tasks.Remove(e)
 		q.mutex.Unlock()
 
-		q.Limiter.Wait()
+		if delay := time.Until(q.next); delay > 0 && !waitContext(t.Ctx, delay) {
+			t.Chan <- TaskResult[R]{Error: t.Ctx.Err()}
+			continue
+		}
+		if !q.Limiter.WaitContext(t.Ctx) {
+			t.Chan <- TaskResult[R]{Error: t.Ctx.Err()}
+			continue
+		}
 		go func() {
 			res, err := t.Func()
 			t.Chan <- TaskResult[R]{
@@ -77,6 +91,17 @@ func (q *Queue[R]) scheduler() {
 			}
 		}()
 
-		time.Sleep(q.interval)
+		q.next = time.Now().Add(q.interval)
+	}
+}
+
+func waitContext(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
