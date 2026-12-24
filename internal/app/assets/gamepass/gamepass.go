@@ -180,9 +180,13 @@ func Reupload(ctx *context.Context, r *request.Request) {
 		}
 		seen[id] = true
 		ctx.PauseController.WaitIfPaused()
+		if !ctx.BeginAsset(id) {
+			continue
+		}
 		newID, err := reuploadOne(ctx.Client, ctx.Client.Cookie(), apiBase, thumbsBase, r.UniverseID, id)
 		ctx.AddProcessed(1)
 		if err != nil {
+			ctx.FailAsset(id, "Game pass creation failed")
 			ctx.Logger.Error("Game pass", id, "failed:", err)
 			continue
 		}

@@ -93,6 +93,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 	}
 
 	newUploadError := func(m string, assetInfo *develop.AssetInfo, err any) {
+		if assetInfo != nil {
+			ctx.FailAsset(assetInfo.ID, m)
+		}
 		newValue := ctx.AddProcessed(1)
 		logger.Error(uploaderror.New(int(newValue), idsToUpload, m, assetInfo, err))
 	}
@@ -151,6 +154,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			return
 		}
 
+		if !ctx.BeginAsset(assetInfo.ID) {
+			return
+		}
 		res := <-uploadQueue.QueueTask(func() (int64, error) {
 			return retry.Do(
 				retry.NewOptions(retry.Tries(3)),

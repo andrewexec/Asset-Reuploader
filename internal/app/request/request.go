@@ -7,16 +7,22 @@ import (
 	"github.com/kartFr/Asset-Reuploader/internal/roblox/games"
 )
 
+type RunHooks struct {
+	Begin func(int64) bool
+	Fail  func(int64, string)
+}
+
 type RawRequest struct {
-	ResultCursor    bool    `json:"resultCursor"`
-	PlaceID         int64   `json:"placeId"`
-	CreatorID       int64   `json:"creatorId"`
-	IDs             []int64 `json:"ids"`
-	DefaultPlaceIDs []int64 `json:"defaultPlaceIds"`
-	PluginVersion   string  `json:"pluginVersion"`
-	AssetType       string  `json:"assetType"`
-	ExportJSON      bool    `json:"exportJSON"`
-	IsGroup         bool    `json:"isGroup"`
+	Hooks           *RunHooks `json:"-"`
+	ResultCursor    bool      `json:"resultCursor"`
+	PlaceID         int64     `json:"placeId"`
+	CreatorID       int64     `json:"creatorId"`
+	IDs             []int64   `json:"ids"`
+	DefaultPlaceIDs []int64   `json:"defaultPlaceIds"`
+	PluginVersion   string    `json:"pluginVersion"`
+	AssetType       string    `json:"assetType"`
+	ExportJSON      bool      `json:"exportJSON"`
+	IsGroup         bool      `json:"isGroup"`
 }
 
 type Request struct {

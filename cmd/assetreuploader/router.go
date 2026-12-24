@@ -28,6 +28,7 @@ const resultPageSize = 8000
 type handlerFactory func(string, *roblox.Client, *request.RawRequest, *response.Response, func(int)) (func() error, error)
 
 type progressStatus struct {
+	JobID     string   `json:"jobId,omitempty"`
 	State     string   `json:"state"`
 	AssetType string   `json:"assetType"`
 	Total     int      `json:"total"`
@@ -96,11 +97,15 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 	run := uploadRun{finished: true, status: progressStatus{State: "idle"}}
 	var exportName string
 	var history []response.ResponseItem
+	var current *outcomes
 
 	resp := response.New(func(item response.ResponseItem) {
 		mu.Lock()
 		defer mu.Unlock()
 		run.status.Uploaded++
+		if current != nil {
+			current.success(item)
+		}
 		if exportName != "" {
 			history = append(history, item)
 		}
@@ -110,6 +115,15 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 	mux.HandleFunc("GET /ui", dashboardPage)
 	mux.HandleFunc("GET /ui/view.css", dashboardAsset("text/css; charset=utf-8", dashboardCSS))
 	mux.HandleFunc("GET /ui/view.js", dashboardAsset("text/javascript; charset=utf-8", dashboardJS))
+	mux.HandleFunc("GET /outcomes", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if current == nil || r.URL.Query().Get("job") != run.token {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		writeJSON(w, current.snapshot())
+	})
 	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -215,6 +229,8 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			return
 		}
 
+		current = newOutcomes(req.IDs)
+		req.Hooks = &request.RunHooks{Begin: current.begin, Fail: current.fail}
 		start, err := handler(req.AssetType, c, &req, resp, func(count int) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -232,7 +248,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		}
 		run = uploadRun{
 			token: hex.EncodeToString(token), cursorMode: req.ResultCursor, busy: true, started: time.Now(),
-			status: progressStatus{State: "uploading", AssetType: req.AssetType, Total: len(req.IDs)},
+			status: progressStatus{JobID: hex.EncodeToString(token), State: "uploading", AssetType: req.AssetType, Total: len(req.IDs)},
 		}
 		run.event("Request accepted.")
 		resp.Clear()
@@ -243,6 +259,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 
 		go func() {
 			err := start()
+			current.finish()
 			mu.Lock()
 			defer mu.Unlock()
 			if exportName != "" && len(history) > 0 {

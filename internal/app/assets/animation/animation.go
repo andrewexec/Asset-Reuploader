@@ -112,6 +112,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 	}
 
 	newUploadError := func(m string, assetInfo *develop.AssetInfo, err any) {
+		if assetInfo != nil {
+			ctx.FailAsset(assetInfo.ID, m)
+		}
 		newValue := ctx.AddProcessed(1)
 		logger.Error(uploaderror.New(int(newValue), idsToUpload, m, assetInfo, err))
 	}
@@ -127,6 +130,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			return
 		}
 
+		if !ctx.BeginAsset(assetInfo.ID) {
+			return
+		}
 		newID, err := ctx.Animations.Upload(sha256.Sum256(assetData.Bytes()), func() (int64, error) {
 			uploadHandler, err := ide.NewUploadAnimationHandler(client, assetInfo.Name, "", assetData, groupID)
 			if err != nil {

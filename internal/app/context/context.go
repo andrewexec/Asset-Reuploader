@@ -16,6 +16,8 @@ type Context struct {
 	Response           *response.Response
 	Animations         AnimationUploads
 	OnProcessed        func(int)
+	Begin              func(int64) bool
+	Failure            func(int64, string)
 	processed          atomic.Int32
 	AnimationQueue     *taskqueue.SmoothQueue[int64]
 	AnimationRate      *taskqueue.AdaptiveRate
@@ -39,4 +41,17 @@ func (c *Context) AddProcessed(n int32) int32 {
 		c.OnProcessed(int(n))
 	}
 	return total
+}
+
+func (c *Context) BeginAsset(id int64) bool {
+	if c.Begin == nil {
+		return true
+	}
+	return c.Begin(id)
+}
+
+func (c *Context) FailAsset(id int64, reason string) {
+	if c.Failure != nil {
+		c.Failure(id, reason)
+	}
 }
