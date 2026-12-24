@@ -162,6 +162,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 							assetInfo.Name = fmt.Sprintf("(%s) [Censored]", assetInfo.Name)
 						}
 
+						if errors.Is(err, ide.ErrCreationUncertain) {
+							return 0, &retry.ExitRetry{Err: err}
+						}
 						return 0, &retry.ContinueRetry{Err: err}
 					},
 				)

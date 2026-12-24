@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -24,6 +25,9 @@ const (
 
 var errTokenInvalid = errors.New("XSRF token validation failed")
 var ErrRateLimited = errors.New("rate limited")
+var ErrCreationUncertain = errors.New("asset creation outcome unknown; check Creator Hub before retrying")
+
+func uncertainCreation(err error) error { return fmt.Errorf("%w: %v", ErrCreationUncertain, err) }
 
 // RateLimitError is returned on HTTP 429. RetryAfter is taken from the Retry-After
 // header when present (RFC 7231). errors.Is(err, ErrRateLimited) remains true.
@@ -283,31 +287,35 @@ func executeCreateAsset(
 
 	resp, err := c.DoRequest(req)
 	if err != nil {
-		return 0, err
+		return 0, uncertainCreation(err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return 0, err
+		return 0, uncertainCreation(err)
 	}
 
 	switch resp.StatusCode {
 	case http.StatusOK:
 		var operation operationResponse
 		if err := json.Unmarshal(body, &operation); err != nil {
-			return 0, err
+			return 0, uncertainCreation(err)
 		}
 		if operation.Error != nil {
 			return 0, errors.New(operation.Error.Message)
 		}
 		if operation.Done {
-			return parseAssetID(&operation)
+			id, err := parseAssetID(&operation)
+			if err != nil {
+				return 0, uncertainCreation(err)
+			}
+			return id, nil
 		}
 
 		operationID := extractOperationID(operation.Path)
 		if operationID == "" {
-			return 0, errors.New("create asset operation id is empty")
+			return 0, uncertainCreation(errors.New("create asset operation id is empty"))
 		}
 
 		var poll429Streak int
@@ -316,12 +324,12 @@ func executeCreateAsset(
 			polled, err := pollOperation(c, operationID)
 			if err != nil {
 				if errors.Is(err, errTokenInvalid) {
-					return 0, onTokenInvalid
+					return 0, uncertainCreation(err)
 				}
 				if errors.Is(err, ErrRateLimited) {
 					poll429Streak++
 					if poll429Streak > 40 {
-						return 0, err
+						return 0, uncertainCreation(err)
 					}
 					wait := 3 * time.Second
 					var rle *RateLimitError
@@ -340,7 +348,7 @@ func executeCreateAsset(
 					i--
 					continue
 				}
-				return 0, err
+				return 0, uncertainCreation(err)
 			}
 			poll429Streak = 0
 			if !polled.Done {
@@ -349,9 +357,13 @@ func executeCreateAsset(
 			if polled.Error != nil {
 				return 0, errors.New(polled.Error.Message)
 			}
-			return parseAssetID(polled)
+			id, err := parseAssetID(polled)
+			if err != nil {
+				return 0, uncertainCreation(err)
+			}
+			return id, nil
 		}
-		return 0, errors.New("asset operation timed out")
+		return 0, uncertainCreation(errors.New("asset operation timed out"))
 	case http.StatusUnauthorized:
 		return 0, onNotLoggedIn
 	case http.StatusTooManyRequests:
@@ -360,6 +372,10 @@ func executeCreateAsset(
 		c.SetToken(resp.Header.Get("x-csrf-token"))
 		return 0, onTokenInvalid
 	default:
-		return 0, errors.New(decodeStatus(body, resp.Status))
+		err := errors.New(decodeStatus(body, resp.Status))
+		if resp.StatusCode >= 500 {
+			return 0, uncertainCreation(err)
+		}
+		return 0, err
 	}
 }

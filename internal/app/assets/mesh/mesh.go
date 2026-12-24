@@ -96,6 +96,9 @@ func Reupload(ctx *context.Context, r *request.Request) {
 						}
 					}
 
+					if errors.Is(err, ide.ErrCreationUncertain) {
+						return 0, &retry.ExitRetry{Err: err}
+					}
 					return 0, &retry.ContinueRetry{Err: err}
 				},
 			)
