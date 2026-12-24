@@ -201,11 +201,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			return cache, nil
 		}
 
-		mutex, mutexExists := mutexShard.Get(creatorID)
-		if !mutexExists {
-			mutex = &sync.RWMutex{}
-			mutexShard.Set(creatorID, mutex)
-		}
+		mutex := mutexShard.LoadOrStore(creatorID, &sync.RWMutex{})
 
 		mutex.Lock()
 		defer mutex.Unlock()
@@ -246,7 +242,6 @@ func Reupload(ctx *context.Context, r *request.Request) {
 
 		cache := atomicarray.New(&ids)
 		creatorShard.Set(creatorID, cache)
-		mutexShard.Remove(creatorID)
 		return cache, nil
 	}
 

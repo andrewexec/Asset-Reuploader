@@ -23,6 +23,17 @@ func (s *Shard[T]) Set(key any, value T) {
 	s.mu.Unlock()
 }
 
+// LoadOrStore returns the existing value or stores and returns value atomically.
+func (s *Shard[T]) LoadOrStore(key any, value T) T {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if existing, ok := s.data[key]; ok {
+		return existing
+	}
+	s.data[key] = value
+	return value
+}
+
 func (s *Shard[T]) Remove(key any) {
 	s.mu.Lock()
 	delete(s.data, key)
