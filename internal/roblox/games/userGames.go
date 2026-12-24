@@ -50,6 +50,7 @@ func UserGames(c *roblox.Client, userID int64) (*GamesResponse, error) {
 			return nil, err
 		}
 		page, err := retry.Do(retry.NewOptions(retry.Tries(3)), func(_ int) (*GamesResponse, error) {
+			gamePagePacer.Wait()
 			page, err := handler()
 			if err != nil {
 				return nil, &retry.ContinueRetry{Err: err}
