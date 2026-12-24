@@ -19,7 +19,7 @@ func main() {
 	}
 	fmt.Printf("Using profile %s (@%s).\n", profile, client.UserInfo().Username)
 	fmt.Println("localhost started on port " + port + ". Waiting to start reuploading.")
-	if err := serve(client); err != nil {
+	if err := serve(client, profile); err != nil {
 		log.Fatal(err)
 	}
 }

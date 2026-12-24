@@ -68,9 +68,9 @@ func getOutputFileName(reuploadType string) string {
 	return fmt.Sprintf("Output_%s_%s.json", reuploadType, time.Now().Format("2006-01-02_15-04-05.000000000"))
 }
 
-func serve(c *roblox.Client) error {
+func serve(c *roblox.Client, profile string) error {
 	fmt.Printf("Upload dashboard: http://localhost:%s/ui\n", port)
-	return http.ListenAndServe(net.JoinHostPort("127.0.0.1", port), localOnly(newRouter(c)))
+	return http.ListenAndServe(net.JoinHostPort("127.0.0.1", port), localOnly(newSessionServer(c, profile)))
 }
 
 // The plugin and dashboard only use localhost. Reject other hostnames and
@@ -99,7 +99,7 @@ func newRouter(c *roblox.Client) http.Handler {
 	return newMux(c, assets.NewReuploadHandlerWithType)
 }
 
-func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
+func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 	var mu sync.Mutex
 	run := uploadRun{finished: true, status: progressStatus{State: "idle"}}
 	var exportName string
@@ -379,5 +379,9 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 	mux.HandleFunc("POST /reupload/chunks/commit", uploads.commit)
 	mux.HandleFunc("POST /reupload/chunks/abort", uploads.abort)
 
-	return mux
+	return &managedMux{Handler: mux, canSwitch: func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return !run.busy && (run.finished || time.Since(run.ended) >= 2*time.Minute)
+	}}
 }

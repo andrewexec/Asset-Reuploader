@@ -118,3 +118,30 @@ byId("cancel-run").onclick = async () => {
     if (!response.ok) throw new Error(await response.text());
   } catch (error) { byId("stage").textContent = "Cancellation failed: " + error.message; }
 };
+
+async function loadAccounts() {
+  try {
+    const response = await fetch("/accounts", {cache:"no-store"});
+    if (!response.ok) return;
+    const accounts = await response.json();
+    const select = byId("account-profile");
+    select.replaceChildren(...accounts.names.map(name => {
+      const option = document.createElement("option");
+      option.value = name; option.textContent = name;
+      option.selected = name === accounts.current;
+      return option;
+    }));
+    byId("account-message").textContent = "Current profile: " + accounts.current;
+  } catch { /* Companion may be disconnected. */ }
+}
+byId("switch-account").onclick = async () => {
+  const button = byId("switch-account"); button.disabled = true;
+  try {
+    const response = await fetch("/accounts", {method:"POST", headers:{"Content-Type":"application/json","X-Asset-Reuploader":"1"},
+      body:JSON.stringify({name:byId("account-profile").value})});
+    if (!response.ok) throw new Error(await response.text());
+    await loadAccounts();
+  } catch (error) { byId("account-message").textContent = error.message; }
+  finally { button.disabled = false; }
+};
+void loadAccounts();
