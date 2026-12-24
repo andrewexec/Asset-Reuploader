@@ -21,11 +21,6 @@ func newFixedWindow(window time.Duration, limit int) *fixedWindow {
 	}
 }
 
-func (w *fixedWindow) timeRemaining(t time.Time) time.Duration {
-	reset := w.start.Add(w.window)
-	return reset.Sub(t)
-}
-
 func (w *fixedWindow) Increment() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
