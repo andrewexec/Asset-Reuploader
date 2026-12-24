@@ -231,12 +231,10 @@ function Theme.add(rawTheme: RawTheme): string
 	while themes[id] do 
 		id = HttpService:GenerateGUID(false) 
 	end
-	themes[id] = rawTheme
-
-	local success, result = pcall(normalizeRawTheme, rawTheme, id)
-	assert(success, result)
-
-	save()
+    local success, result = pcall(normalizeRawTheme, rawTheme, id)
+    assert(success, result)
+    themes[id] = rawTheme
+    save()
 	return id
 end
 
