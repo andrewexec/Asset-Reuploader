@@ -5,13 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/kartFr/Asset-Reuploader/internal/retry"
 	"github.com/kartFr/Asset-Reuploader/internal/roblox"
 )
 
-func NewUserGamesHandler(c *roblox.Client, userID int64) (func() (*GamesResponse, error), error) {
-	req, err := http.NewRequest("GET", fmt.Sprintf("https://games.roblox.com/v2/users/%d/games?limit=50", userID), http.NoBody)
+func NewUserGamesHandler(c *roblox.Client, userID int64, cursor ...string) (func() (*GamesResponse, error), error) {
+	address := fmt.Sprintf("https://games.roblox.com/v2/users/%d/games?limit=50", userID)
+	if len(cursor) > 0 {
+		address += "&cursor=" + url.QueryEscape(cursor[0])
+	}
+	req, err := http.NewRequest("GET", address, http.NoBody)
 	if err != nil {
 		return func() (*GamesResponse, error) { return nil, nil }, err
 	}
@@ -36,20 +41,32 @@ func NewUserGamesHandler(c *roblox.Client, userID int64) (func() (*GamesResponse
 }
 
 func UserGames(c *roblox.Client, userID int64) (*GamesResponse, error) {
-	handler, err := NewUserGamesHandler(c, userID)
-	if err != nil {
-		return nil, err
-	}
-
-	return retry.Do(
-		retry.NewOptions(retry.Tries(3)),
-		func(_ int) (*GamesResponse, error) {
-			placeDetails, err := handler()
+	var all GamesResponse
+	cursor := ""
+	seen := map[string]bool{}
+	for {
+		handler, err := NewUserGamesHandler(c, userID, cursor)
+		if err != nil {
+			return nil, err
+		}
+		page, err := retry.Do(retry.NewOptions(retry.Tries(3)), func(_ int) (*GamesResponse, error) {
+			page, err := handler()
 			if err != nil {
 				return nil, &retry.ContinueRetry{Err: err}
 			}
-
-			return placeDetails, nil
-		},
-	)
+			return page, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		all.Data = append(all.Data, page.Data...)
+		cursor = page.NextPageCursor
+		if cursor == "" {
+			return &all, nil
+		}
+		if seen[cursor] {
+			return nil, fmt.Errorf("repeated games cursor")
+		}
+		seen[cursor] = true
+	}
 }
