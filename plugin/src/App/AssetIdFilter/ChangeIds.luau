@@ -95,43 +95,54 @@ local function transferProperties(oldInstance: Instance, newInstance: Instance)
     end
 end
 
-local function transferJoints(oldInstance: Instance, newInstance: Instance)
-    for _, instance in game:GetDescendants() do
-        if not instance:IsA("JointInstance") then continue end
-        if instance.Part0 == oldInstance then
-            instance.Part0 = newInstance
-        elseif instance.Part1 == oldInstance then
-            instance.Part1 = newInstance
-        end
-    end
-end
-
 local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number)
-    local contentRetrieved, content: Content = retry(3, Content.fromAssetId, newId) 
+    local contentRetrieved, content: Content = retry(3, Content.fromAssetId, newId)
     if not contentRetrieved then
         warn(`failed to get content from {newId}, skipping {oldId}`)
         return
     end
-    
+
     local newMeshPart = AssetService:CreateMeshPartAsync(content, {
         CollisionFidelity = meshPart.CollisionFidelity,
         RenderFidelity = meshPart.RenderFidelity,
         FluidFidelity = meshPart.FluidFidelity
     } :: any)
 
+    local movedChildren: { Instance } = {}
+    local changedJoints: { { joint: JointInstance, property: string } } = {}
     local success, result = pcall(function()
         transferProperties(meshPart, newMeshPart)
         transferAttributes(meshPart, newMeshPart)
         transferTags(meshPart, newMeshPart)
-        transferChildren(meshPart, newMeshPart)
-        transferJoints(meshPart, newMeshPart)
+        newMeshPart.Parent = meshPart.Parent
+        for _, instance in game:GetDescendants() do
+            if not instance:IsA("JointInstance") then continue end
+            for _, property in {"Part0", "Part1"} do
+                if (instance :: any)[property] == meshPart then
+                    (instance :: any)[property] = newMeshPart
+                    table.insert(changedJoints, { joint = instance, property = property })
+                end
+            end
+        end
+        for _, child in meshPart:GetChildren() do
+            if child:IsA("TouchTransmitter") then continue end
+            child.Parent = newMeshPart
+            table.insert(movedChildren, child)
+        end
     end)
     if not success then
-        newMeshPart:Destroy()
+        -- Restore moved objects before destroying the replacement.
+        local restored = true
+        for _, child in movedChildren do
+            if not pcall(function() child.Parent = meshPart end) then restored = false end
+        end
+        for _, entry in changedJoints do
+            if not pcall(function() (entry.joint :: any)[entry.property] = meshPart end) then restored = false end
+        end
+        if restored then newMeshPart:Destroy() else warn("Could not fully restore mesh; keeping replacement for recovery") end
         error(result)
     end
 
-    newMeshPart.Parent = meshPart.Parent
     meshPart:Destroy()
 end
 
