@@ -2,7 +2,6 @@
 package mesh
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -77,10 +76,7 @@ func Reupload(ctx *appcontext.Context, r *request.Request) {
 		}
 
 		ctx.Stage("Uploading assets")
-		res := <-uploadQueue.QueueTaskContext(ctx.RunContext, func() (int64, error) {
-			if !ctx.BeginAsset(assetInfo.ID) {
-				return 0, &retry.ExitRetry{Err: context.Canceled}
-			}
+		res := assetutils.QueueUpload(ctx, assetInfo.ID, uploadQueue, func() (int64, error) {
 			return retry.Do(
 				retry.NewOptions(retry.Tries(3)),
 				func(try int) (int64, error) {

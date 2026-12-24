@@ -138,10 +138,7 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			}
 
 			ctx.Stage("Uploading assets")
-			res := <-uploadQueue.QueueTaskContext(ctx.RunContext, func() (int64, error) {
-				if !ctx.BeginAsset(assetInfo.ID) {
-					return 0, &retry.ExitRetry{Err: ctx.RunContext.Err()}
-				}
+			res := assetutils.QueueUpload(ctx, assetInfo.ID, uploadQueue, func() (int64, error) {
 				id, err := retry.Do(
 					retry.NewOptions(
 						retry.Tries(animationUploadRetryTries),
