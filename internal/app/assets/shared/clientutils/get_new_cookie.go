@@ -47,8 +47,7 @@ func GetNewCookie(ctx *context.Context, r *request.Request, m string) error {
 		err = permissions.CanEditUniverse(ctx, r)
 		console.ClearScreen()
 		if err != nil {
-			inputErr = err
-			continue
+			return err
 		}
 
 		break

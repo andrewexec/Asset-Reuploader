@@ -11,6 +11,7 @@ import (
 )
 
 var (
+	ErrCookieExpired          = errors.New("cookie expired")
 	ErrNotMember              = errors.New("account is not in group")
 	ErrNoCreateItemPermission = errors.New("account does not have permission to create items for group")
 	ErrNoManageGroupGames     = errors.New("account does not have permission to manage group games")
@@ -19,6 +20,9 @@ var (
 
 func canEditGroup(c *roblox.Client, groupID int64) error {
 	groupMembership, err := groups.Membership(c, groupID)
+	if errors.Is(err, groups.MembershipErrors.ErrUnauthorized) {
+		return ErrCookieExpired
+	}
 	if err != nil {
 		return err
 	}
@@ -45,6 +49,9 @@ func CanEditUniverse(ctx *context.Context, r *request.Request) error {
 	}
 
 	_, err := develop.TeamCreateSettings(ctx.Client, r.UniverseID)
+	if errors.Is(err, develop.TeamCreateSettingsErrors.ErrUnauthorized) {
+		return ErrCookieExpired
+	}
 	if err == develop.TeamCreateSettingsErrors.ErrAuthorizationDenied {
 		return ErrNoEditPermission
 	}

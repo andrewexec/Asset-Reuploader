@@ -11,8 +11,10 @@ import (
 )
 
 var MembershipErrors = struct {
+	ErrUnauthorized      error
 	ErrGroupDoesNotExist error
 }{
+	ErrUnauthorized:      errors.New("unauthorized"),
 	ErrGroupDoesNotExist: errors.New("group is invalid or does not exist"),
 }
 
@@ -94,6 +96,8 @@ func membershipHandler(c *roblox.Client, groupID int64) (func() (*MembershipRepo
 			var groupMembership MembershipReponse
 			json.NewDecoder(resp.Body).Decode(&groupMembership)
 			return &groupMembership, nil
+		case http.StatusUnauthorized:
+			return nil, MembershipErrors.ErrUnauthorized
 		case http.StatusBadRequest:
 			return nil, MembershipErrors.ErrGroupDoesNotExist
 		default:
@@ -113,7 +117,7 @@ func Membership(c *roblox.Client, groupID int64) (*MembershipReponse, error) {
 		func(_ int) (*MembershipReponse, error) {
 			groupMembership, err := handler()
 			if err != nil {
-				if err == MembershipErrors.ErrGroupDoesNotExist {
+				if err == MembershipErrors.ErrGroupDoesNotExist || err == MembershipErrors.ErrUnauthorized {
 					return groupMembership, &retry.ExitRetry{Err: err}
 				}
 

@@ -47,6 +47,9 @@ func NewReuploadHandlerWithType(assetType string, c *roblox.Client, r *request.R
 		err = permissions.CanEditUniverse(ctx, req)
 		console.ClearScreen()
 		if err != nil {
+			if !errors.Is(err, permissions.ErrCookieExpired) {
+				return err
+			}
 			if refreshErr := clientutils.GetNewCookie(ctx, req, err.Error()); refreshErr != nil {
 				return refreshErr
 			}
