@@ -121,7 +121,6 @@ local function merge(originalIdMap: { [number]: { Instance } }, otherIdMap: { [n
         end
 
         for _, instance in instanceArray do
-            if table.find(idInstances, instance) then continue end
             table.insert(idInstances :: { any }, instance)
         end
     end
@@ -130,7 +129,10 @@ end
 return function(filterOptions: FilterOptions): { [number]: { Instance } }
     local idMap = {}
     local filterMap = createFilterMap(filterOptions.WhitelistedInstances)
+    local seen: { [Instance]: boolean } = {}
     for _, instance in filterOptions.Instances do
+        if seen[instance] then continue end
+        seen[instance] = true
         local className = instance.ClassName
         local parseId = filterMap[className]
         if not parseId then continue end
