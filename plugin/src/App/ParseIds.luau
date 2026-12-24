@@ -1,5 +1,4 @@
 --!strict
--- Accept comma, semicolon and whitespace separated positive integer IDs.
 return function(input: string): ({ number }, boolean)
     local ids: { number } = {}
     local seen: { [number]: boolean } = {}
