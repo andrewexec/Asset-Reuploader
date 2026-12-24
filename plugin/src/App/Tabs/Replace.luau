@@ -22,26 +22,36 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
             return
         end
 
+        if type(idsToReplace) ~= "table" then
+            ui:Notify("Notification", "Expected an array of ID pairs.")
+            return
+        end
+        local validated = {}
+        local seen: { [number]: number } = {}
+        local count = 0
+        local function validId(id: any): boolean
+            return type(id) == "number" and id > 0 and id <= 9007199254740991 and id % 1 == 0
+        end
         for i, idInfo in idsToReplace :: any do
-            if type(idInfo) ~= "table" then
-                ui:Notify("Notification", `Invalid index: {i}`)
+            if type(i) ~= "number" or i % 1 ~= 0 or i < 1 or i > #idsToReplace or type(idInfo) ~= "table"
+                or not validId(idInfo.oldId) or not validId(idInfo.newId) then
+                ui:Notify("Notification", "Invalid ID pair.")
                 return
             end
-
-            local oldId = idInfo["oldId"]
-            local newId = idInfo["newId"]
-
-            local isOldIdValid = oldId and type(oldId) == "number"
-            if not isOldIdValid then
-                ui:Notify("Notification", `Invalid type at {i}[oldId]`)
+            count += 1
+            local oldId, newId = idInfo.oldId, idInfo.newId
+            if seen[oldId] and seen[oldId] ~= newId then
+                ui:Notify("Notification", "Conflicting replacements for " .. oldId)
                 return
             end
-
-            local isNewIdValid = newId and type(newId) == "number"
-            if not isNewIdValid then
-                ui:Notify("Notification", `Invalid type at {i}[newId]`)
-                return
+            if not seen[oldId] then
+                seen[oldId] = newId
+                table.insert(validated, {oldId = oldId, newId = newId})
             end
+        end
+        if count ~= #idsToReplace then
+            ui:Notify("Notification", "Expected a contiguous array of ID pairs.")
+            return
         end
 
         local filterOptions = getFilterOptions(plugin, game:GetDescendants())
@@ -58,7 +68,7 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
         end
         
         local filteredIds = AssetIdFilter.filterInstances(filterOptions)
-        AssetIdFilter.replaceIds(filteredIds, idsToReplace :: any)
+        AssetIdFilter.replaceIds(filteredIds, validated)
 
         warn("Finished replacing Ids")
     end)
