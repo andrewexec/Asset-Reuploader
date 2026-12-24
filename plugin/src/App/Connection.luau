@@ -18,7 +18,6 @@ local function poll(self: Connection)
         ok = decoded and type(result) == "table" and type(result.items) == "table"
             and type(result.cursor) == "number" and result.cursor == self._cursor + #result.items
         if ok then
-            -- Acknowledge only after the callback consumed this page.
             local consumed, err = pcall(function()
                 if self.onDataRecieved then
                     if #result.items > 0 then

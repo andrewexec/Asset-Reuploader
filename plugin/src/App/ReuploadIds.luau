@@ -143,8 +143,6 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
 
     connection = Connection.new(plugin:GetSetting("Port"))
 
-    -- Results may arrive in several polls. Apply them together to
-    -- prevent an uploaded ID from being replaced again by a later result.
     local animationResults: { [number]: number } = {}
     local conflictingResults: { [number]: boolean } = {}
     local function applyResults()

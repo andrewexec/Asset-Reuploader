@@ -51,7 +51,6 @@ func (p *UniformPacer) WaitContext(ctx context.Context) bool {
 	}
 }
 
-// PauseFor extends the shared cooldown without adding overlapping delays.
 func (p *UniformPacer) PauseFor(delay time.Duration) {
 	p.pauseUntil(time.Now().Add(delay))
 }

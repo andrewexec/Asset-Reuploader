@@ -194,7 +194,6 @@ func Reupload(ctx *context.Context, r *request.Request) {
 			if ctx.RunContext.Err() != nil {
 				return
 			}
-			// A shared upload may have started for another ID.
 			ctx.BeginAsset(assetInfo.ID)
 			assetInfo.Name = oldName
 			newUploadError("Failed to upload", assetInfo, err)

@@ -13,8 +13,6 @@ import (
 
 type parentRunKey struct{}
 
-// A child reserves its requested IDs as soon as its journal is created. Subsequent
-// attempts must use that child, so a parent cannot create the same asset twice.
 func eligibleIDs(source savedRun, runs []savedRun, mode string) []int64 {
 	reserved := make(map[int64]bool)
 	for _, child := range runs {

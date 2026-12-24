@@ -103,7 +103,7 @@ async function refreshHistory() {
   try {
     const response = await fetch("/history?q=" + encodeURIComponent(byId("history-filter").value), {cache:"no-store"});
     if (response.ok) { history = await response.json(); renderHistory(); }
-  } catch { /* Dashboard may be disconnected. */ }
+  } catch {  }
 }
 let searchTimer;
 byId("history-filter").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(refreshHistory, 200); });
@@ -132,7 +132,7 @@ async function loadAccounts() {
       return option;
     }));
     byId("account-message").textContent = "Current profile: " + accounts.current;
-  } catch { /* Companion may be disconnected. */ }
+  } catch {  }
 }
 byId("switch-account").onclick = async () => {
   const button = byId("switch-account"); button.disabled = true;

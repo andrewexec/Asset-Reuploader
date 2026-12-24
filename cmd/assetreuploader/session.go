@@ -13,7 +13,6 @@ import (
 
 var assetsHandler handlerFactory = assets.NewReuploadHandlerWithType
 
-// managedMux exposes whether replacing the current session would interrupt delivery.
 type managedMux struct {
 	http.Handler
 	canSwitch func() bool

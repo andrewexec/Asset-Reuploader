@@ -18,7 +18,6 @@ import (
 	"github.com/kartFr/Asset-Reuploader/internal/taskqueue"
 )
 
-// Polls share a start rate across all asset operations.
 var operationPollPacer = taskqueue.NewUniformPacer(100 * time.Millisecond)
 
 const (

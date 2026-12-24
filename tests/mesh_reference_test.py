@@ -1,4 +1,3 @@
-"""Run with: python tests/mesh_reference_test.py /path/to/luau"""
 from pathlib import Path
 import subprocess
 import sys

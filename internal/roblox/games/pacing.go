@@ -5,5 +5,4 @@ import (
 	"time"
 )
 
-// Share pagination pacing between user and group discovery.
 var gamePagePacer = taskqueue.NewUniformPacer(500 * time.Millisecond)

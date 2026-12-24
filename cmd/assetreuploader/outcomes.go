@@ -35,7 +35,6 @@ func newOutcomes(ids []int64) *outcomes {
 	return o
 }
 
-// record must be called with o.mu held. A failed journal write prevents new creations.
 func (o *outcomes) record(event runEvent) bool {
 	if o.storageErr != nil {
 		return false
@@ -134,7 +133,6 @@ func (o *outcomes) stop() {
 	o.stopped = true
 }
 
-// writeMappings streams successful replacements without building a second JSON buffer.
 func (o *outcomes) writeMappings(w io.Writer) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()

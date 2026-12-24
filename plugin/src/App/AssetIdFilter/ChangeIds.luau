@@ -150,7 +150,6 @@ local function setMeshPart(meshPart: MeshPart, oldId: number, newId: number, ref
         end
     end)
     if not success then
-        -- Restore moved objects before destroying the replacement.
         local restored = true
         for _, child in movedChildren do
             if not pcall(function() child.Parent = meshPart end) then restored = false end

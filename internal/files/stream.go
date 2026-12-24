@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 )
 
-// WriteStream publishes a complete export only after the writer succeeds.
 func WriteStream(path string, write func(io.Writer) error) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".export-*")
 	if err != nil {

@@ -245,7 +245,6 @@ func newMux(c *roblox.Client, handler handlerFactory) *managedMux {
 
 		mu.Lock()
 		defer mu.Unlock()
-		// A new request cannot replace an active run or unacknowledged results.
 		if run.busy || (!run.finished && time.Since(run.ended) < 2*time.Minute) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
