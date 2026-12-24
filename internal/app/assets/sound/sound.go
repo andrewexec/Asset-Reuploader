@@ -216,12 +216,8 @@ func Reupload(ctx *context.Context, r *request.Request) {
 	}
 
 	getCreatorPlaceCache := func(creatorID int64, creatorType string) (*atomicarray.AtomicArray[int64], error) {
-		creatorShard, exists := creatorPlaceMap.GetShard(creatorType)
-		mutexShard, _ := creatorMutexMap.GetShard(creatorType)
-		if !exists {
-			creatorShard = creatorPlaceMap.NewShard(creatorType)
-			mutexShard = creatorMutexMap.NewShard(creatorType)
-		}
+		creatorShard := creatorPlaceMap.NewShard(creatorType)
+		mutexShard := creatorMutexMap.NewShard(creatorType)
 
 		if cache, cacheExists := creatorShard.Get(creatorID); cacheExists {
 			return cache, nil
