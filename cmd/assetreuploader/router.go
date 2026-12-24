@@ -145,8 +145,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			return
 		}
 		if resp.Len() == 0 && !run.busy {
-			finish()
-			fmt.Fprint(w, "done") // Legacy plugins recognize only "done".
+			fmt.Fprint(w, finish())
 			return
 		}
 		if err := resp.EncodeChunk(json.NewEncoder(w), resultPageSize); err != nil {
