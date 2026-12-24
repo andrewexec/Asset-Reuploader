@@ -87,6 +87,14 @@ Search history by run, asset ID, status, or reason. **Resume** starts IDs that h
 
 An **unknown** result means creation may have started. Check Creator Hub before taking action to avoid duplicate assets. Download mappings from the original run to include successful linked runs, then use **Replace ids** in the Studio Replace tab to apply them. Review references before applying a mapping.
 
+### Studio convenience tools
+
+Use **AssetIds** to paste comma-, space-, or semicolon-separated IDs and reupload matching references for the selected asset type. The Filter and GamePass tabs also accept bulk IDs. The Filter tab can save, load, list and delete named presets containing its search options and place IDs.
+
+Open **Settings → Diagnose connection** to check the configured port, companion version and destination permissions. If initialization times out, check the dashboard for an accepted upload before retrying.
+
+The dashboard can switch between saved account profiles when no upload or result delivery is active. Add profiles through the companion's startup menu. The progress panel shows the latest stage, observed rate limits and an estimated remaining time based on completed IDs.
+
 ### Animation speed
 
 The companion defaults to `animation_speed=balanced`. To change it, edit `config.ini` next to the companion and restart it.

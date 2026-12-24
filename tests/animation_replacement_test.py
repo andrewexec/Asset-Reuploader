@@ -81,6 +81,8 @@ def reupload_harness():
     s=s.replace('local AssetIdFilter = require("./AssetIdFilter")','local AssetIdFilter = testFilter').replace('local Connection = require("./Connection")','local Connection = testConnection').replace('local retry = require("./Retry")','local retry = function() return false end').replace('local StatusCodes = require("./StatusCodes")','local StatusCodes = {}').replace('local UiLibrary = require("../UiLibrary")','local UiLibrary = {}')
     h='''
     local writes = {}
+    local watchdog
+    local task = {delay = function(_, callback) watchdog = callback end}
     local filtered = {[1234567] = {{}}, [2345678] = {{}}}
     local testFilter = {}
     function testFilter.filterInstances() return filtered end
@@ -156,6 +158,15 @@ def reupload_harness():
     assert(#writes == 0, "pass results applied before completion")
     currentConnection.onDataRecieved("done")
     assert(#writes == 1 and #writes[1] == 2)
+    local originalFilter = testFilter.filterInstances
+    testFilter.filterInstances = function() error("initialization failure") end
+    reupload(plugin, ui, {}, "Animation")
+    testFilter.filterInstances = function() watchdog(); return filtered end
+    reupload(plugin, ui, {}, "Animation")
+    testFilter.filterInstances = originalFilter
+    reupload(plugin, ui, {}, "Animation")
+    currentConnection.onDataRecieved("done")
+    assert(currentConnection.destroyed, "initialization failure or timeout left plugin busy")
     print("animation and game pass result handling passed")
     '''
     return h

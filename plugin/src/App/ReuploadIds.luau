@@ -12,6 +12,7 @@ local HttpService = game:GetService("HttpService")
 
 local currentVersion = string.match(script.Parent.Parent.Parent.Version.Value, "^%s*(.-)%s*$") or ""
 local busy = false
+local generation = 0
 
 type ProductInfo = {
     AssetTypeId: number,
@@ -90,14 +91,28 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
         return 
     end
     busy = true
-
-    if not scriptInjectionEnabled() then
+    generation += 1
+    local mine = generation
+    local initialized = false
+    local connection: any = nil
+    task.delay(60, function()
+        if generation ~= mine or initialized or not busy then return end
+        generation += 1
+        busy = false
+        if connection then connection:Destroy() end
+        ui:Notify("Notification", "Initialization timed out. Check the dashboard before retrying.")
+    end)
+    local function initialize()
+    local injectionEnabled = scriptInjectionEnabled()
+    if generation ~= mine then return end
+    if not injectionEnabled then
         ui:Notify("Notification", "Plugin needs script injection permission.")
         busy = false
         return
     end
 
     local isGroup, creatorId, placeId = getGameInfo()
+    if generation ~= mine then return end
     if placeId == 0 then
         ui:Notify("Notification", "Game needs to be published. Restart place after publishing.")
         busy = false
@@ -119,13 +134,14 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
             for id in filteredIds do if not allowed[id] then filteredIds[id] = nil end end
         end
     end
+    if generation ~= mine then return end
     if next(filteredIds) == nil then
         ui:Notify("Notification", "No ids found.")
         busy = false
         return
     end
 
-    local connection = Connection.new(plugin:GetSetting("Port"))
+    connection = Connection.new(plugin:GetSetting("Port"))
 
     -- Results may arrive in several polls. Apply them together to
     -- prevent an uploaded ID from being replaced again by a later result.
@@ -148,8 +164,9 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
         if not success then
             if data ~= "done" and data ~= "failed" and data ~= "cancelled" then return end
             
-            local replaced = 0
-            replaced = applyResults()
+            local applied, value = pcall(applyResults)
+            local replaced = if applied then value else 0
+            if not applied then warn("Could not apply replacements:", value) end
             if data == "cancelled" then
  ui:Notify("Notification", `Cancelled. Applied {replaced} completed replacements.`)
  elseif data == "failed" then
@@ -185,8 +202,9 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
     connection.onDataRecieved = onDataRecieved
     connection.onDisconnect = function()
         busy = false
-        applyResults()
-        ui:Notify("Notification", "Disconnected from localhost. (Try reconnecting)")
+        local applied, err = pcall(applyResults)
+        if not applied then warn("Could not apply replacements:", err) end
+        ui:Notify("Notification", "Disconnected from localhost. Check the dashboard for completed mappings.")
     end
 
     local idArray = AssetIdFilter.getIdArray(filteredIds)
@@ -203,6 +221,7 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
     }
     
     local checked, preflightData = connection:Send("/preflight", HttpService:JSONEncode(request))
+    if generation ~= mine then connection:Destroy(); return end
     local decoded, preflight = pcall(HttpService.JSONDecode, HttpService, preflightData)
     if not checked or not decoded or type(preflight) ~= "table" or preflight.error then
         ui:Notify("Notification", "Preflight failed. Check the companion version, account and permissions.")
@@ -213,6 +232,7 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
     ui:Notify("Notification", `Using {preflight.username} for {preflight.placeName} (universe {preflight.universeId}).`)
 
     local success, statusCode = connection:SendReupload(HttpService:JSONEncode(request))
+    if generation ~= mine then connection:Destroy(); return end
     if not success then
         local message: string = (StatusCodes :: any)[statusCode] or ("Unable to send data to localhost.\n" .. statusCode)
         if assetType == "GamePass" and statusCode == "HTTP 404 (Not Found)" then
@@ -228,4 +248,13 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
     ui:Notify("Notification", `Sent {#idArray} ids to localhost.`)
 
     connection:StartPolling(statusCode)
+    initialized = true
+    end
+    local ok, err = xpcall(initialize, debug.traceback)
+    if not ok and generation == mine then
+        busy = false
+        if connection then connection:Destroy() end
+        warn("Reupload initialization failed:", err)
+        ui:Notify("Notification", "Initialization failed. Check Studio output and connection diagnostics.")
+    end
 end
