@@ -9,6 +9,8 @@ local HttpService = game:GetService("HttpService")
 
 local classIndexMap: { [string]: number } = {}
 local cachedDump: ApiDump? = nil
+local loading = false
+local loadedSignal: BindableEvent? = nil
 local blacklistedTags: { [string]: boolean } = {
 	Hidden = true,
 	ReadOnly = true,
@@ -89,16 +91,26 @@ end
 
 function ApiDump.get(): ApiDump?
     if cachedDump then return cachedDump end
-
+    if loading then
+        assert(loadedSignal).Event:Wait()
+        return cachedDump
+    end
+    loading = true
+    if not loadedSignal then loadedSignal = Instance.new("BindableEvent") end
     local success, response = retry(3, HttpService.GetAsync, HttpService, API_DUMP_URL)
-	if not success then
-		warn("Failed to get latest roblox API dump:", response)
-		return nil
-	end
-
-	local apiDump = HttpService:JSONDecode(response :: string)
-	cacheDump(apiDump)
-	return cachedDump
+    if success then
+        local decoded, dump = pcall(HttpService.JSONDecode, HttpService, response :: string)
+        if decoded and type(dump) == "table" and type(dump.Classes) == "table" then
+            cacheDump(dump)
+        else
+            warn("Invalid Roblox API dump")
+        end
+    else
+        warn("Failed to get latest Roblox API dump:", response)
+    end
+    loading = false
+    assert(loadedSignal):Fire()
+    return cachedDump
 end
 
 local function isValidProperty(member: Member): boolean

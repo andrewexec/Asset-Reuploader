@@ -2,6 +2,7 @@
 local parseIds = require("../ParseIds")
 local getFilterOptions = require("../GetFilterOptions")
 local reuploadIds = require("../ReuploadIds")
+local ApiDump = require("../ApiDump")
 local UiLibrary = require("../../UiLibrary")
 
 return function(ui: UiLibrary.Ui, plugin: Plugin)
@@ -10,6 +11,10 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
     local list: any
     for _, assetType in {"Animation", "Sound", "Mesh", "GamePass"} do
         tab:CreateButton("Reupload " .. assetType, function()
+            if assetType == "Mesh" and not ApiDump.get() then
+                ui:Notify("Notification", "Could not load the Roblox API dump. Try again.")
+                return
+            end
             local ids = {}
             for _, value in list:Get() do table.insert(ids, tonumber(value) :: number) end
             if #ids == 0 then ui:Notify("Notification", "Add at least one ID."); return end

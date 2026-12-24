@@ -15,14 +15,10 @@ local meshSettings: { [string]: string } = {
 return function(ui: UiLibrary.Ui, plugin: Plugin)
 	local tab = ui:CreateTab("Mesh")
 
-    if not ApiDump.get() then
-        local thread = coroutine.running()
-        local button; button = tab:CreateButton("Failed to get api dump: retry", function()
-            if not ApiDump.get() then return end
-            (button :: any):Destroy()
-            coroutine.resume(thread)
-        end)
-        coroutine.yield(thread)
+    local function ensureApiDump(): boolean
+        if ApiDump.get() then return true end
+        ui:Notify("Notification", "Could not load the Roblox API dump. Try again.")
+        return false
     end
 
     local split = tab:CreateSplit()
@@ -39,6 +35,7 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
     end, plugin:GetSetting("CharacterMeshes"))
 
 	tab:CreateButton("Reupload", function()
+        if plugin:GetSetting("MeshParts") and not ensureApiDump() then return end
         local filter = getFilterOptions(plugin, game:GetDescendants())
         for settingName, className in meshSettings do
             if not plugin:GetSetting(settingName) then continue end
@@ -49,6 +46,7 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
 	end)
 	
 	tab:CreateButton("Reupload Selected", function()
+        if not ensureApiDump() then return end
         local filter = {
             WhitelistedInstances = {
                 "MeshPart", "SpecialMesh", "CharacterMesh", 

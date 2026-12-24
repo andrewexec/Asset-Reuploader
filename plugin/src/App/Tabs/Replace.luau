@@ -57,9 +57,9 @@ return function(ui: UiLibrary.Ui, plugin: Plugin)
         local filterOptions = getFilterOptions(plugin, game:GetDescendants())
         local instancesArray = filterOptions.WhitelistedInstances
 
-        local isApiDumpCached = ApiDump.isCached()
+        local isApiDumpCached = ApiDump.get() ~= nil
         if not isApiDumpCached then
-            warn("Api dump not cached, skipping meshes")
+            ui:Notify("Notification", "Could not load the API dump. Mesh replacements will be skipped.")
         end
 
         local classNames = isApiDumpCached and {"Animation", "Sound", "MeshPart", "CharacterMesh", "SpecialMesh"} or {"Animation", "Sound"}
