@@ -117,11 +117,11 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
 
     local connection = Connection.new(plugin:GetSetting("Port"))
 
-    -- Animation results may arrive in several polls. Apply them together to
+    -- Results may arrive in several polls. Apply them together to
     -- prevent an uploaded ID from being replaced again by a later result.
     local animationResults: { [number]: number } = {}
     local conflictingResults: { [number]: boolean } = {}
-    local function applyAnimationResults()
+    local function applyResults()
         local pairs = {}
         for oldId, newId in animationResults do
             if not conflictingResults[oldId] then
@@ -139,7 +139,7 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
             if data ~= "done" and data ~= "failed" then return end
             
             local replaced = 0
-            if assetType == "Animation" or assetType == "GamePass" then replaced = applyAnimationResults() end
+            replaced = applyResults()
             if data == "failed" then
                 ui:Notify("Notification", "Upload could not start. Check the executable for details.")
             elseif assetType == "GamePass" then
@@ -154,7 +154,7 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
         end
 
         if type(result) ~= "table" or #result == 0 then return end
-        if (assetType == "Animation" or assetType == "GamePass") then
+        do
             for _, pair in result :: any do
                 if type(pair) ~= "table" then continue end
                 local oldId, newId = pair.oldId, pair.newId
@@ -162,20 +162,17 @@ return function(plugin: Plugin, ui: UiLibrary.Ui, filterOptions: AssetIdFilter.F
                     or not filteredIds[oldId] or newId <= 0 or newId % 1 ~= 0 then continue end
                 if animationResults[oldId] and animationResults[oldId] ~= newId then
                     conflictingResults[oldId] = true
-                    warn(`Conflicting results for animation {oldId}; leaving it unchanged`)
+                    warn(`Conflicting results for {oldId}; leaving it unchanged`)
                 else
                     animationResults[oldId] = newId
                 end
             end
-        else
-            AssetIdFilter.replaceIds(filteredIds, result :: any)
-            warn(`Replaced {#(result :: any)} ids`)
         end
     end
 
     connection.onDataRecieved = onDataRecieved
     connection.onDisconnect = function()
-        if (assetType == "Animation" or assetType == "GamePass") then applyAnimationResults() end
+        applyResults()
         ui:Notify("Notification", "Disconnected from localhost. (Try reconnecting)")
         busy = false
     end
