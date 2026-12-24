@@ -55,3 +55,35 @@ async function refresh() {
   } finally { setTimeout(refresh, 1000); }
 }
 refresh();
+
+let history = [];
+let historyVersion = "";
+function renderHistory() {
+  const query = byId("history-filter").value.toLowerCase();
+  const matches = history.filter(run => [run.id, run.assetType, run.placeId, run.accountId, run.state].join(" ").toLowerCase().includes(query));
+  byId("history").replaceChildren(...matches.slice(0, 200).map(run => {
+    const li = document.createElement("li");
+    li.textContent = new Date(run.started).toLocaleString() + " · " + run.assetType + " · place " + run.placeId + " · " + run.state + " ";
+    const details = document.createElement("button"); details.textContent = "Details";
+    details.onclick = async () => {
+      const response = await fetch("/history/" + run.id, {cache:"no-store"});
+      if (!response.ok) return;
+      const detail = await response.json();
+      const panel = byId("history-detail");
+      panel.textContent = JSON.stringify(detail.items, null, 2); panel.hidden = false;
+    };
+    const download = document.createElement("a");
+    download.href = "/history/" + run.id + "/mappings"; download.textContent = " Download mappings";
+    li.append(details, download);
+    return li;
+  }));
+}
+async function refreshHistory() {
+  try {
+    const response = await fetch("/history", {cache:"no-store"});
+    if (response.ok) { history = await response.json(); renderHistory(); }
+  } catch { /* Dashboard may be disconnected. */ }
+}
+byId("history-filter").addEventListener("input", renderHistory);
+setInterval(() => { void refreshHistory(); }, 15000);
+void refreshHistory();

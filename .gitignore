@@ -3,3 +3,5 @@ api-key.txt
 cookie.txt
 /accounts/
 .credentials-*
+
+/runs/

@@ -111,6 +111,7 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		}
 	})
 	mux := http.NewServeMux()
+	historyRoutes(mux, runsDirectory)
 	mux.HandleFunc("POST /preflight", preflight(c))
 	mux.HandleFunc("GET /ui", dashboardPage)
 	mux.HandleFunc("GET /ui/view.css", dashboardAsset("text/css; charset=utf-8", dashboardCSS))
@@ -246,6 +247,15 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+		if c != nil {
+			journal, err := newRunJournal(runsDirectory, hex.EncodeToString(token), accountID(c), req, "")
+			if err != nil {
+				color.Error.Println("Cannot create run history:", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			current.journal = journal
+		}
 		run = uploadRun{
 			token: hex.EncodeToString(token), cursorMode: req.ResultCursor, busy: true, started: time.Now(),
 			status: progressStatus{JobID: hex.EncodeToString(token), State: "uploading", AssetType: req.AssetType, Total: len(req.IDs)},
@@ -260,6 +270,9 @@ func newMux(c *roblox.Client, handler handlerFactory) http.Handler {
 		go func() {
 			err := start()
 			current.finish()
+			if current.storageErr != nil && err == nil {
+				err = current.storageErr
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			if exportName != "" && len(history) > 0 {

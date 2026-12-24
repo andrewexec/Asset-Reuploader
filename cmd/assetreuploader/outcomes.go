@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sort"
 	"sync"
 
@@ -15,9 +16,11 @@ type assetOutcome struct {
 }
 
 type outcomes struct {
-	mu      sync.Mutex
-	items   map[int64]assetOutcome
-	stopped bool
+	mu         sync.Mutex
+	items      map[int64]assetOutcome
+	stopped    bool
+	journal    *runJournal
+	storageErr error
 }
 
 func newOutcomes(ids []int64) *outcomes {
@@ -30,6 +33,23 @@ func newOutcomes(ids []int64) *outcomes {
 	return o
 }
 
+// record must be called with o.mu held. A failed journal write prevents new creations.
+func (o *outcomes) record(event runEvent) bool {
+	if o.storageErr != nil {
+		return false
+	}
+	if err := o.journal.append(event); err != nil {
+		o.storageErr = fmt.Errorf("cannot persist run history: %w", err)
+		o.stopped = true
+		return false
+	}
+	return true
+}
+
+func (o *outcomes) recordItem(item assetOutcome) bool {
+	return o.record(runEvent{Type: "item", Item: &item})
+}
+
 func (o *outcomes) begin(id int64) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -38,6 +58,9 @@ func (o *outcomes) begin(id int64) bool {
 		return false
 	}
 	item.State = "processing"
+	if !o.recordItem(item) {
+		return false
+	}
 	o.items[id] = item
 	return true
 }
@@ -56,6 +79,7 @@ func (o *outcomes) fail(id int64, reason string) {
 		item.State = "failed"
 		item.Reason = reason
 	}
+	o.recordItem(item)
 	o.items[id] = item
 }
 
@@ -67,6 +91,7 @@ func (o *outcomes) success(r response.ResponseItem) {
 		return
 	}
 	item.State, item.NewID, item.Reason = "success", r.NewID, ""
+	o.recordItem(item)
 	o.items[r.OldID] = item
 }
 
@@ -83,6 +108,10 @@ func (o *outcomes) finish() {
 			}
 		}
 		o.items[id] = item
+	}
+	o.record(runEvent{Type: "finish", Stopped: o.stopped})
+	if o.journal != nil {
+		_ = o.journal.file.Close()
 	}
 }
 
